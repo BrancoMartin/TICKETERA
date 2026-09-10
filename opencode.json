@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "athonify": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Athonify",
+      "options": {
+        "baseURL": "https://athonify.com/v1",
+        "apiKey": "{env:ATHONIFY_API_KEY}"
+      },
+      "models": {
+        "athonify-pro": {
+          "name": "Athonify Pro"
+        }
+      }
+    }
+  }
+}
