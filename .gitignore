@@ -1,0 +1,83 @@
+# ===========================================
+# Festival Wachín — .gitignore
+# ===========================================
+
+# ── Environment / Secrets ───────────────────
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# ── Python / Backend ────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+*.whl
+.venv/
+venv/
+ENV/
+env/
+
+# ── Node / Frontend ─────────────────────────
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+.turbo/
+
+# ── Testing / Coverage ─────────────────────
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage/
+
+# ── Docker ──────────────────────────────────
+docker-compose.override.yml
+
+# ── IDE / Editor ────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.settings/
+.classpath
+*.sublime-project
+*.sublime-workspace
+
+# ── OS ──────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+._*
+
+# ── Logs ────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ── Database ────────────────────────────────
+*.db
+*.sqlite3
+
+# ── Misc ────────────────────────────────────
+*.bak
+*.tmp
+*.temp
+.cache/
+tmp/
+temp/
