@@ -3,8 +3,8 @@ from pydantic import PostgresDsn
 
 
 class Settings(BaseSettings):
-    # Database
-    DATABASE_URL: PostgresDsn = "postgresql://postgres:postgres@localhost:5432/festival_wachin"
+    # Database - read from environment, no default credentials
+    DATABASE_URL: PostgresDsn
 
     # App
     APP_NAME: str = "Festival Wachin API"
