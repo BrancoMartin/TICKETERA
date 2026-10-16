@@ -1,19 +1,20 @@
 # API Contracts: Compra y emisión de entrada - Festival Wachín
 
 ## Base URL
-- **Producción**: `https://api.festivalwaching.com/v1`
+
+- **Producción**: `https://api.festivalwachin.com/v1`
 - **Desarrollo**: `http://localhost:8000/v1`
 
 ## Authentication
 
-| Endpoint | Auth Method | Details |
-|----------|-------------|---------|
-| POST /payments/start | None | Public |
-| POST /webhooks/mercado-pago | HMAC-SHA256 | Validate `x-signature` header |
-| GET /tickets/{access_token} | None | Token in URL is the auth |
-| GET /tickets/qr/{qr_token}.png | None | Token in URL is the auth |
-| POST /tickets/{qr_token}/validate | Bearer token | `SCANNER_SECRET` env var |
-| GET /health | None | Public |
+| Endpoint                          | Auth Method  | Details                       |
+| --------------------------------- | ------------ | ----------------------------- |
+| POST /payments/start              | None         | Public                        |
+| POST /webhooks/mercado-pago       | HMAC-SHA256  | Validate `x-signature` header |
+| GET /tickets/{access_token}       | None         | Token in URL is the auth      |
+| GET /tickets/qr/{qr_token}.png    | None         | Token in URL is the auth      |
+| POST /tickets/{qr_token}/validate | Bearer token | `SCANNER_SECRET` env var      |
+| GET /health                       | None         | Public                        |
 
 ---
 
@@ -24,11 +25,13 @@
 Inicia el proceso de pago. Crea un Payment con status `pending` y redirige a Mercado Pago.
 
 **Headers**:
+
 ```
 Idempotency-Key: uuid-v4-generated-by-frontend
 ```
 
 **Request**:
+
 ```json
 {
   "buyer_name": "Juan",
@@ -39,6 +42,7 @@ Idempotency-Key: uuid-v4-generated-by-frontend
 ```
 
 **Validaciones**:
+
 - `buyer_name`: requerido, string, solo letras y espacios, max 100 chars
 - `buyer_lastname`: requerido, string, solo letras y espacios, max 100 chars
 - `buyer_email`: requerido, formato email válido, max 255 chars
@@ -46,17 +50,19 @@ Idempotency-Key: uuid-v4-generated-by-frontend
 - Capacidad: `quantity` <= entradas disponibles (atomic check con `SELECT ... FOR UPDATE`)
 
 **Response 200 OK**:
+
 ```json
 {
   "payment_id": "uuid-v4-string",
   "preference_id": "1234567890abcdef",
   "payment_url": "https://www.mercadopago.com/checkout/preference/1234567890abcdef",
   "quantity": 2,
-  "total": 14000.00
+  "total": 14000.0
 }
 ```
 
 **Lógica**:
+
 1. Validar campos de entrada
 2. Verificar si ya existe payment con mismo `idempotency_key`:
    - Si existe y mismo payload → retornar el pago existente (reutilizar operación)
@@ -69,6 +75,7 @@ Idempotency-Key: uuid-v4-generated-by-frontend
 8. Retornar `payment_url` para redirect del frontend
 
 **Errores**:
+
 - `400 Bad Request`: `{ "error": "Datos inválidos", "code": "BAD_REQUEST" }`
 - `409 Conflict`: `{ "error": "Capacidad insuficiente", "code": "CONFLICT" }`
 - `409 Conflict`: `{ "error": "Pago ya iniciado con esta clave de idempotencia", "code": "IDEMPOTENCY_CONFLICT" }`
@@ -91,12 +98,14 @@ Recibe notificaciones de Mercado Pago. Flujo completo:
 6. Retornar 200 OK
 
 **Request Headers**:
+
 ```
 Content-Type: application/json
 x-signature: sha256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 **Request Body** (simplificado, el real viene de MP):
+
 ```json
 {
   "id": 123456789,
@@ -106,6 +115,7 @@ x-signature: sha256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 **Response 200 OK**:
+
 ```json
 {
   "status": "success"
@@ -113,6 +123,7 @@ x-signature: sha256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
 **Idempotencia**:
+
 - Usar UPDATE condicional: `UPDATE payments SET status = :new_status WHERE id = :id AND status = 'pending'` RETURNING id, quantity
 - Si 0 filas retornadas → payment ya fue procesado o expiró → retornar 200 OK sin re-actuar
 - Si 1 fila retornada → proceeding: generar tickets + ajustar reserved_quantity, todo en la misma transacción
@@ -120,6 +131,7 @@ x-signature: sha256=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 - Si el pago está expirado (`NOW() > expires_at`), se transiciona a `rejected` y se libera la reserva en la misma transacción
 
 **Generación de tickets** (dentro de transacción, junto con actualización de payment y ajuste de reserva):
+
 ```sql
 BEGIN;
 -- 1. Actualizar payment (ya hecho con RETURNING arriba)
@@ -135,6 +147,7 @@ COMMIT;
 ```
 
 **Errores**:
+
 - `400 Bad Request`: Firma inválida
 - `500 Internal Error`: Error al procesar
 
@@ -145,9 +158,11 @@ COMMIT;
 Permite al comprador ver su ticket. No requiere login. El `access_token` en la URL es la autenticación.
 
 **URL Parameters**:
+
 - `access_token`: UUID único del ticket (enviado por email)
 
 **Response 200 OK**:
+
 ```json
 {
   "id": "uuid-ticket",
@@ -160,19 +175,21 @@ Permite al comprador ver su ticket. No requiere login. El `access_token` en la U
     "date": "2026-11-07",
     "time": "16:00",
     "location": "Villa Amelia",
-    "price": 7000.00
+    "price": 7000.0
   },
-  "qr_code_url": "https://api.festivalwaching.com/v1/tickets/qr/uuid-qr-token.png"
+  "qr_code_url": "https://api.festivalwachin.com/v1/tickets/qr/uuid-qr-token.png"
 }
 ```
 
 **Notas**:
+
 - El access_token NO se consume al ver el ticket
 - El access_token NO expira para MVP
 - Los datos de evento vienen del JOIN con events, se retorna como objeto anidado `event`
 - El `qr_token` NO se expone al frontend por seguridad. Solo se usa internamente para generar la imagen QR.
 
 **Errores**:
+
 - `400 Bad Request`: `{ "error": "Token inválido", "code": "BAD_REQUEST" }` (formato no es UUID)
 - `404 Not Found`: `{ "error": "Ticket no encontrado", "code": "NOT_FOUND" }`
 
@@ -183,16 +200,19 @@ Permite al comprador ver su ticket. No requiere login. El `access_token` en la U
 Retorna imagen PNG del código QR para un ticket.
 
 **URL Parameters**:
+
 - `qr_token`: UUID del ticket
 
 **Response**: Imagen PNG (`Content-Type: image/png`)
 
 **Lógica**:
+
 1. Buscar ticket por `qr_token`
 2. Generar imagen QR con el contenido del `qr_token`
 3. Retornar como PNG
 
 **Errores**:
+
 - `404 Not Found`: Token no encontrado
 
 ---
@@ -202,14 +222,17 @@ Retorna imagen PNG del código QR para un ticket.
 Valida un ticket en la puerta del evento. Para el scanner.
 
 **Headers**:
+
 ```
 Authorization: Bearer {SCANNER_SECRET}
 ```
 
 **URL Parameters**:
+
 - `qr_token`: UUID del QR escaneado
 
 **Response 200 OK (válido)**:
+
 ```json
 {
   "valid": true,
@@ -220,6 +243,7 @@ Authorization: Bearer {SCANNER_SECRET}
 ```
 
 **Response 200 OK (ya utilizado)**:
+
 ```json
 {
   "valid": false,
@@ -230,6 +254,7 @@ Authorization: Bearer {SCANNER_SECRET}
 ```
 
 **Response 200 OK (cancelado)**:
+
 ```json
 {
   "valid": false,
@@ -240,6 +265,7 @@ Authorization: Bearer {SCANNER_SECRET}
 ```
 
 **Response 401 Unauthorized**:
+
 ```json
 {
   "error": "No autorizado",
@@ -248,6 +274,7 @@ Authorization: Bearer {SCANNER_SECRET}
 ```
 
 **Response 404 Not Found**:
+
 ```json
 {
   "valid": false,
@@ -256,11 +283,13 @@ Authorization: Bearer {SCANNER_SECRET}
 ```
 
 **Lógica** (atómica):
+
 ```sql
 UPDATE tickets SET status = 'used', used_at = NOW()
 WHERE qr_token = :qr_token AND status = 'active'
 RETURNING id;
 ```
+
 - Si retorna 1 fila → `valid: true`
 - Si retorna 0 filas → verificar por qué (ya used, cancelled, o no existe)
 
@@ -271,6 +300,7 @@ RETURNING id;
 Health check para monitoreo.
 
 **Response 200 OK**:
+
 ```json
 {
   "status": "healthy",
@@ -285,6 +315,7 @@ Health check para monitoreo.
 ## Error Format
 
 Todos los errores siguen el mismo formato:
+
 ```json
 {
   "error": "Mensaje descriptivo",
@@ -292,10 +323,10 @@ Todos los errores siguen el mismo formato:
 }
 ```
 
-| Código | HTTP Status | Significado |
-|--------|-------------|-------------|
-| BAD_REQUEST | 400 | Datos de entrada inválidos |
-| UNAUTHORIZED | 401 | Token de scanner inválido |
-| NOT_FOUND | 404 | Recurso no encontrado |
-| CONFLICT | 409 | Conflicto (capacidad insuficiente) |
-| INTERNAL_ERROR | 500 | Error interno del servidor |
+| Código         | HTTP Status | Significado                        |
+| -------------- | ----------- | ---------------------------------- |
+| BAD_REQUEST    | 400         | Datos de entrada inválidos         |
+| UNAUTHORIZED   | 401         | Token de scanner inválido          |
+| NOT_FOUND      | 404         | Recurso no encontrado              |
+| CONFLICT       | 409         | Conflicto (capacidad insuficiente) |
+| INTERNAL_ERROR | 500         | Error interno del servidor         |

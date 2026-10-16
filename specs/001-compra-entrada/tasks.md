@@ -256,3 +256,35 @@
 - [ ] T045 [INTEGRATION] Validación final de integración completa.
   - Depends on: T040, T041, T042, T043, T044
   - Result: Flujo end-to-end verificado. Todos los tests pasan. Sin placeholders ni funcionalidades fuera del MVP.
+
+---
+
+## Implementation Status (2026-10-15)
+
+### Completed
+
+- T001/T002 [INFRA]: `docker-compose.yml` (db + backend + frontend, PostgreSQL persistente en volumen) y `.env.example` completo.
+- T003 [BACKEND]: FastAPI + SQLAlchemy + CORS + manejo de errores con formato `{error, code}`.
+- T004/T005/T006 [BACKEND]: modelos `Event`, `Payment`, `Ticket` portables (tipos genéricos `Uuid`/`String` + check constraints) con timestamps server-side.
+- T007 [BACKEND]: migración inicial + seed del evento Festival Wachín (`alembic/versions/20260101_0001_initial.py`).
+- T008 [BACKEND]: `GET /health`.
+- T009–T011 [BACKEND]: `POST /v1/payments/start` (reserva atómica de capacidad + idempotencia), `POST /v1/webhooks/mercado-pago` (firma HMAC, confirmación real vía API MP, expiración lazy) y `services/mercadopago.py`.
+- T012/T013 [BACKEND]: generación de tickets atómica y envío de email (`services/tickets.py`, `services/email.py`, `services/qr.py`).
+- T014/T015 [BACKEND]: `GET /v1/tickets/{access_token}` y `GET /v1/tickets/qr/{qr_token}.png`.
+- T016 [BACKEND]: `POST /v1/tickets/{qr_token}/validate` (UPDATE atómico `active → used`, Bearer `SCANNER_SECRET`).
+- T018–T021 [FRONTEND]: home, checkout (validación y redirect a Mercado Pago), páginas de ticket (`/ticket`, `/ticket/[token]`).
+- T022 [FRONTEND]: `GET /admin/scanner` mobile-first con cámara (`getUserMedia` + `jsqr`) y feedback verde/rojo/gris.
+- T023–T036D [TEST-BACKEND]: suite pytest (27 tests) en `backend/tests/` — flujo válido, límites 1-5, capacidad 150, concurrencia, estados de pago, idempotencia, expiración, QR, scanner y escaneos concurrentes. Todos pasan.
+- T043/T044 [INFRA]: `docker-compose.prod.yml` (restart automático, healthchecks) + `Caddyfile` (reverse proxy + HTTPS).
+
+### Remaining
+
+- T037–T039 [TEST-FRONTEND]: tests automatizados con Jest/React Testing Library (paquete no configurado aún).
+- T040–T042 [TEST-INTEGRATION]: verificación automatizada frontend↔backend y webhook↔MP end-to-end.
+- T045 [INTEGRATION]: validación final con infraestructura real (Docker/PostgreSQL/Mercado Pago sandbox) — no ejecutable en este entorno (sin Docker/PostgreSQL local).
+
+### Verification performed
+
+- `pytest -q` → 27 passed.
+- `npm run lint` → sin errores; `npm run build` → compila (7 rutas).
+- `alembic upgrade head --sql` → SQL de migración generado correctamente.

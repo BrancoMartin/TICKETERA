@@ -1,0 +1,17 @@
+{$DOMAIN} {
+	encode gzip
+
+	# Backend API (contract base path /v1) and health endpoint
+	handle /v1/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /health {
+		reverse_proxy backend:8000
+	}
+
+	# Everything else is served by the Next.js frontend
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

@@ -1,31 +1,20 @@
-import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
+from .api import health, payments, scanner, tickets, webhooks
+from .api.errors import (
+    APIError,
+    api_error_handler,
+    unhandled_error_handler,
+    validation_error_handler,
+)
 from .config import settings
-from .database import Base, engine, check_db_connection
-
-logger = logging.getLogger(__name__)
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    try:
-        Base.metadata.create_all(bind=engine)
-    except Exception:
-        logger.warning("Could not connect to database on startup")
-    yield
-
 
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     debug=settings.DEBUG,
-    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -36,21 +25,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.add_exception_handler(APIError, api_error_handler)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
+app.add_exception_handler(Exception, unhandled_error_handler)
 
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled exception: %s", exc)
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Internal server error"},
-    )
-
-
-@app.get("/health")
-async def health_check():
-    db_connected = check_db_connection()
-    return {
-        "status": "healthy" if db_connected else "degraded",
-        "version": settings.APP_VERSION,
-        "services": {"database": "connected" if db_connected else "disconnected"},
-    }
+app.include_router(health.router)
+app.include_router(payments.router, prefix="/v1")
+app.include_router(webhooks.router, prefix="/v1")
+app.include_router(tickets.router, prefix="/v1")
+app.include_router(scanner.router, prefix="/v1")

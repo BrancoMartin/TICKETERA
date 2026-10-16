@@ -1,6 +1,7 @@
 # Research: Compra y emisión de entrada - Festival Wachín
 
 ## Context
+
 Technical research to resolve the 15 ambiguity areas identified in the review. Every decision here must be consistent across spec.md, plan.md, data-model.md, contracts.md, and quickstart.md.
 
 ---
@@ -12,6 +13,7 @@ Technical research to resolve the 15 ambiguity areas identified in the review. E
 **Decision**: Use a `reserved_quantity` field on the `events` table combined with `SELECT ... FOR UPDATE` row locking. Capacity is checked against `capacity - reserved_quantity`, not against ticket count.
 
 **Pattern - when purchase starts**:
+
 ```sql
 BEGIN;
 SELECT capacity, reserved_quantity FROM events WHERE id = :event_id FOR UPDATE;
@@ -22,6 +24,7 @@ COMMIT;
 ```
 
 **Pattern - when payment is approved (inside webhook transaction)**:
+
 ```sql
 BEGIN;
 -- Payment already updated to approved in same transaction
@@ -31,6 +34,7 @@ COMMIT;
 ```
 
 **Pattern - when payment is rejected (inside webhook transaction)**:
+
 ```sql
 BEGIN;
 -- Payment already updated to rejected in same transaction
@@ -70,18 +74,21 @@ COMMIT;
 
 ## R4. Payment Model
 
-**Problem**: 
+**Problem**:
+
 - `merchant_payment_id` is NOT available at payment creation time (it comes from Mercado Pago after processing).
 - Payment 1:N Ticket relationship needs to be explicit.
 - Redundant fields on Payment (event_name, event_date, etc.) should be removed.
 
 **Decision**:
+
 - `merchant_payment_id` is `NULL` initially, populated by webhook after Mercado Pago processes.
 - Payment → Ticket is 1:N (one purchase generates up to 5 tickets).
 - Remove all duplicated Event fields from Payment. Payment only stores purchase-specific data.
 - `amount` on Payment is the total paid (quantity × event.price). No `unit_price` column needed: price is always fetched from the `events` table, which is the single source of truth for pricing.
 
 **Payment fields**:
+
 - `id` (UUID, PK)
 - `buyer_name` (VARCHAR)
 - `buyer_lastname` (VARCHAR)
@@ -102,6 +109,7 @@ COMMIT;
 **Problem**: The current flow is: receive notification → validate → update → generate. Missing: consulting Mercado Pago API for real status.
 
 **Decision**: Follow Mercado Pago best practice:
+
 1. Receive webhook notification
 2. Validate HMAC-SHA256 signature
 3. Extract `external_reference` (= our payment_id)
@@ -124,11 +132,13 @@ COMMIT;
 **Problem**: The same webhook could arrive multiple times. Without idempotency, tickets could be generated multiple times.
 
 **Decision**: Use the Payment's `status` field as the idempotency guard, combined with a **transactional approach** that prevents partial failures:
+
 - If Payment is `pending` → process normally inside a transaction
 - If Payment is already `approved` → return 200 OK (tickets already generated)
 - If Payment is already `rejected` → return 200 OK (no action)
 
 **Transactional safety**: The payment update, ticket generation, and reservation adjustment MUST happen in the same database transaction:
+
 ```sql
 BEGIN;
 UPDATE payments SET status = 'approved', merchant_payment_id = :mp_id
@@ -151,8 +161,9 @@ COMMIT;
 **Problem**: Multiple access mechanisms mentioned (access_token table, session, email link). Need ONE clear mechanism.
 
 **Decision**: Single mechanism:
+
 - Each Ticket has an `access_token` column (UUID, unique, not null)
-- The access token is included in the email link: `https://festivalwaching.com/ticket/{access_token}`
+- The access token is included in the email link: `https://festivalwachin.com/ticket/{access_token}`
 - Opening this link shows the ticket (no login, no password)
 - Viewing the ticket does NOT consume/expire the token
 - Token never expires for MVP
@@ -167,12 +178,14 @@ COMMIT;
 **Problem**: Confusion between the token for viewing the ticket and the token for validating at the door.
 
 **Decision**: Two distinct tokens per ticket:
+
 - `access_token` (UUID): For web viewing. Included in email link. Does NOT change.
 - `qr_token` (UUID): For QR validation at the door. Embedded in QR image. Changes status when used.
 
 **QR image**: Generated from `qr_token`. The QR is a visual representation of the qr_token string.
 
 **API separation**:
+
 - `GET /tickets/{access_token}` — view ticket (uses access_token)
 - `POST /tickets/{qr_token}/validate` — validate at door (uses qr_token)
 - `GET /tickets/qr/{qr_token}.png` — QR image (uses qr_token)
@@ -184,11 +197,13 @@ COMMIT;
 **Problem**: Two scanners could scan the same QR simultaneously, both seeing `active`, both succeeding.
 
 **Decision**: Atomic PostgreSQL UPDATE with RETURNING:
+
 ```sql
 UPDATE tickets SET status = 'used', used_at = NOW()
 WHERE qr_token = :token AND status = 'active'
 RETURNING id;
 ```
+
 If `id` is returned → first scan wins, ticket is now `used`.
 If 0 rows returned → second scan loses, ticket was already used.
 
@@ -201,6 +216,7 @@ If 0 rows returned → second scan loses, ticket was already used.
 **Problem**: Scanner needs auth but "autenticación básica o token de administrador" is vague.
 
 **Decision**: Single simple solution for MVP:
+
 - Scanner requires a Bearer token in the `Authorization` header
 - Token is a static secret stored in `SCANNER_SECRET` environment variable
 - No user management, no RBAC, no login system
@@ -225,6 +241,7 @@ If 0 rows returned → second scan loses, ticket was already used.
 **Problem**: Scanner needs to be defined. Mobile-first, web-based, no native app.
 
 **Decision**:
+
 - Scanner is a web page at `/admin/scanner`
 - Mobile-first responsive design
 - Uses device camera via `getUserMedia` API for QR scanning
@@ -239,6 +256,7 @@ If 0 rows returned → second scan loses, ticket was already used.
 **Problem**: When is the Payment record created? Before or after Mercado Pago redirect?
 
 **Decision**: Payment is created BEFORE redirecting to Mercado Pago:
+
 1. User fills form → POST /payments/start
 2. Backend creates Payment record with `status = 'pending'`
 3. Backend creates Mercado Pago preference
@@ -266,6 +284,7 @@ If 0 rows returned → second scan loses, ticket was already used.
 **Problem**: Email system needs to be defined for confirmation emails.
 
 **Decision**:
+
 - Use a simple SMTP-based email system
 - Send confirmation email after payment is approved and tickets are generated
 - Email contains: buyer name, event details, link to view ticket (`/ticket/{access_token}`)
@@ -283,6 +302,7 @@ If 0 rows returned → second scan loses, ticket was already used.
 **Decision**: Add an `expires_at` timestamp to the Payment record (= `created_at` + 15 minutes). Use **lazy expiration**: check `expires_at` when the webhook arrives. If expired, transition to `rejected` and release reservation.
 
 **Lazy expiration logic** (inside webhook transaction):
+
 ```sql
 BEGIN;
 UPDATE payments SET status = 'rejected'
@@ -306,6 +326,7 @@ COMMIT;
 **Decision**: Use `Idempotency-Key` header (UUID v4 from frontend) + unique constraint on `payments.idempotency_key`.
 
 **Behavior**:
+
 - Same key + same payload → return existing Payment (reuse operation)
 - Same key + different payload → return 409 Conflict (`IDEMPOTENCY_CONFLICT`)
 - Database UNIQUE constraint prevents duplicate Payments at the storage level
@@ -317,22 +338,22 @@ COMMIT;
 
 ## Summary of All Decisions
 
-| Area | Decision |
-|------|----------|
-| Capacity | PostgreSQL `reserved_quantity` on events + `SELECT ... FOR UPDATE` |
-| Event Model | Single `events` table, one record |
-| Ticket Duplicating Event | Remove duplicates, use `event_id` FK only |
-| Payment Model | `merchant_payment_id` nullable, 1:N Ticket, no Event duplication, no unit_price (computed from events.price) |
-| Webhook Flow | Receive → validate → consult API → check expiration → update → generate → email |
-| Idempotency | Payment status guard + conditional UPDATE + transactional webhook (payment + tickets + reservation in single TX) |
-| Access Token | Column on Ticket, UUID, never expires, not consumed on view |
-| QR Token | Separate from access_token, embedded in QR image |
-| Concurrent QR | Atomic UPDATE ... WHERE status = 'active' RETURNING |
-| Scanner Auth | Bearer token from env var, no user management |
-| Recovery | None for MVP |
-| Scanner Web | `/admin/scanner`, mobile-first, camera, Bearer token |
-| Payment Timing | Create before redirect, use as external_reference |
-| Database | PostgreSQL only |
-| Payment Start Idempotency | `Idempotency-Key` header + unique constraint (same key+same payload=reuse, same key+different payload=409) |
-| Payment Expiration | `expires_at` = created_at + 15min, lazy check on webhook, reject expired pending payments and release reservation |
-| Email | Simple SMTP, single template, non-blocking |
+| Area                      | Decision                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Capacity                  | PostgreSQL `reserved_quantity` on events + `SELECT ... FOR UPDATE`                                                |
+| Event Model               | Single `events` table, one record                                                                                 |
+| Ticket Duplicating Event  | Remove duplicates, use `event_id` FK only                                                                         |
+| Payment Model             | `merchant_payment_id` nullable, 1:N Ticket, no Event duplication, no unit_price (computed from events.price)      |
+| Webhook Flow              | Receive → validate → consult API → check expiration → update → generate → email                                   |
+| Idempotency               | Payment status guard + conditional UPDATE + transactional webhook (payment + tickets + reservation in single TX)  |
+| Access Token              | Column on Ticket, UUID, never expires, not consumed on view                                                       |
+| QR Token                  | Separate from access_token, embedded in QR image                                                                  |
+| Concurrent QR             | Atomic UPDATE ... WHERE status = 'active' RETURNING                                                               |
+| Scanner Auth              | Bearer token from env var, no user management                                                                     |
+| Recovery                  | None for MVP                                                                                                      |
+| Scanner Web               | `/admin/scanner`, mobile-first, camera, Bearer token                                                              |
+| Payment Timing            | Create before redirect, use as external_reference                                                                 |
+| Database                  | PostgreSQL only                                                                                                   |
+| Payment Start Idempotency | `Idempotency-Key` header + unique constraint (same key+same payload=reuse, same key+different payload=409)        |
+| Payment Expiration        | `expires_at` = created_at + 15min, lazy check on webhook, reject expired pending payments and release reservation |
+| Email                     | Simple SMTP, single template, non-blocking                                                                        |

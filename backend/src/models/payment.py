@@ -2,11 +2,21 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, Index, Integer, Numeric, String, UniqueConstraint
-from sqlalchemy.dialects.postgresql import TIMESTAMP, UUID
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+    Enum as SQLAlchemyEnum
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.src.database import Base
+from ..database import Base
 
 
 class PaymentStatus(str, enum.Enum):
@@ -20,7 +30,7 @@ class Payment(Base):
     __tablename__ = "payments"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     buyer_name: Mapped[str] = mapped_column(String(100), nullable=False)
     buyer_lastname: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -28,22 +38,33 @@ class Payment(Base):
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
     status: Mapped[PaymentStatus] = mapped_column(
-        String(20), nullable=False, default=PaymentStatus.pending
-    )
+    SQLAlchemyEnum(
+        PaymentStatus,
+        name="payment_status",
+        values_callable=lambda enum_cls: [item.value for item in enum_cls],
+        create_type=False,
+        validate_strings=True,
+    ),
+    nullable=False,
+    default=PaymentStatus.pending,
+)
     merchant_payment_id: Mapped[str | None] = mapped_column(
         String(255), nullable=True
     )
     idempotency_key: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), nullable=False, unique=True
+        Uuid(as_uuid=True), nullable=False, unique=True
     )
     expires_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False
+        DateTime(timezone=True), nullable=False
     )
     created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=False
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
 
     __table_args__ = (
