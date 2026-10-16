@@ -7,11 +7,12 @@ export default function Home() {
         <h1 className="text-4xl sm:text-5xl font-bold text-[var(--foreground)] mb-2">
           Festival Wachín
         </h1>
-        <p className="text-lg sm:text-xl mb-8">
-          Celebración de arte y cultura
-        </p>
+        <p className="text-lg sm:text-xl mb-8">Celebración de arte y cultura</p>
 
-        <div className="grid max-w-md mx-auto gap-4 mb-12 sm:grid-cols-2 sm:mx-0">
+        <div
+          className="grid max-w-md mx-auto gap-4 mb-12 sm:grid-cols-2 sm:mx-0"
+          id="datos"
+        >
           <div>
             <p className="text-sm mb-1">Fecha</p>
             <p className="text-2xl font-bold">07/11/2026</p>
