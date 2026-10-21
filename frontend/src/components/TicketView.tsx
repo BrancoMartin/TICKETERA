@@ -8,6 +8,12 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "Cancelada",
 };
 
+const STAMP_CLASS: Record<string, string> = {
+  active: "rw-ticket__stamp--active",
+  used: "rw-ticket__stamp--used",
+  cancelled: "rw-ticket__stamp--cancelled",
+};
+
 function formatDate(value: string): string {
   const [y, m, d] = value.split("-");
   if (!y || !m || !d) return value;
@@ -44,12 +50,12 @@ export default function TicketView({ token }: { token: string }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--background)] px-4 py-12 sm:px-6 sm:py-20">
-        <main className="max-w-md mx-auto text-center">
-          <p className="text-lg text-[var(--foreground)] mb-4">
-            Cargando entrada...
+      <div className="min-h-screen px-4 py-10 sm:py-16">
+        <main className="mx-auto w-full max-w-md text-center">
+          <p className="mb-5 text-lg font-semibold text-[var(--ink-soft)]">
+            Cargando tu entrada...
           </p>
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--foreground)] mx-auto" />
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-[var(--gold)] border-t-[var(--purple)]" />
         </main>
       </div>
     );
@@ -57,80 +63,96 @@ export default function TicketView({ token }: { token: string }) {
 
   if (error || !ticket) {
     return (
-      <div className="min-h-screen bg-[var(--background)] px-4 py-12 sm:px-6 sm:py-20">
-        <main className="max-w-md mx-auto text-center">
-          <h2 className="text-2xl font-bold text-[var(--foreground)] mb-4">
-            Ticket no encontrado
-          </h2>
-          <p className="text-[var(--foreground)] mb-6">
-            {error || "El ticket no existe o el enlace es incorrecto."}
-          </p>
-          <Link
-            href="/"
-            className="inline-block text-[var(--foreground)] hover:underline"
-          >
-            Volver al festival
-          </Link>
+      <div className="min-h-screen px-4 py-10 sm:py-16">
+        <main className="mx-auto w-full max-w-md text-center">
+          <div className="rw-panel px-6 py-10">
+            <h1 className="rw-display mb-3 text-3xl text-[var(--ink)]">
+              Ticket no encontrado
+            </h1>
+            <p className="mb-6 text-[var(--ink-soft)]">
+              {error || "El ticket no existe o el enlace es incorrecto."}
+            </p>
+            <Link href="/" className="rw-button">
+              Volver al festival
+            </Link>
+          </div>
         </main>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-[var(--background)] px-4 py-12 sm:px-6 sm:py-20">
-      <main className="max-w-2xl mx-auto text-center">
-        <h1 className="text-3xl sm:text-4xl font-bold text-[var(--foreground)] mb-2">
-          {ticket.event.name}
-        </h1>
-        <p className="text-sm uppercase tracking-wide text-[var(--foreground)] mb-8">
-          {STATUS_LABEL[ticket.status] ?? ticket.status}
-        </p>
+  const stampClass = STAMP_CLASS[ticket.status] ?? "";
 
-        <div className="grid max-w-md mx-auto gap-4 mb-8 sm:grid-cols-2 sm:mx-0">
-          <div>
-            <p className="text-sm text-[var(--foreground)] mb-1">Fecha</p>
-            <p className="text-xl font-bold">{formatDate(ticket.event.date)}</p>
+  return (
+    <div className="min-h-screen px-4 py-10 sm:py-16">
+      <main className="mx-auto w-full max-w-xl">
+        <p className="rw-eyebrow text-center">Entrada digital</p>
+
+        <article className="rw-ticket mt-4">
+          <div className="rw-ticket__body">
+            <h1 className="rw-display rw-ticket__event">{ticket.event.name}</h1>
+            <span className={`rw-ticket__stamp ${stampClass}`}>
+              {STATUS_LABEL[ticket.status] ?? ticket.status}
+            </span>
+
+            <div className="rw-ticket__grid">
+              <div>
+                <p className="rw-ticket__label">Fecha</p>
+                <p className="rw-ticket__value">
+                  {formatDate(ticket.event.date)}
+                </p>
+              </div>
+              <div>
+                <p className="rw-ticket__label">Hora</p>
+                <p className="rw-ticket__value">
+                  {formatTime(ticket.event.time)}
+                </p>
+              </div>
+              <div>
+                <p className="rw-ticket__label">Lugar</p>
+                <p className="rw-ticket__value">{ticket.event.location}</p>
+              </div>
+              <div>
+                <p className="rw-ticket__label">Precio</p>
+                <p className="rw-ticket__value">
+                  ARS {ticket.event.price.toLocaleString("es-AR")}
+                </p>
+              </div>
+            </div>
+
+            <div className="rw-ticket__buyer">
+              <p className="rw-ticket__buyer-name">
+                {ticket.buyer_name} {ticket.buyer_lastname}
+              </p>
+              <p className="rw-ticket__buyer-email">{ticket.buyer_email}</p>
+              <p className="rw-ticket__id">Identificador: {ticket.id}</p>
+            </div>
           </div>
-          <div>
-            <p className="text-sm text-[var(--foreground)] mb-1">Hora</p>
-            <p className="text-xl font-bold">{formatTime(ticket.event.time)}</p>
-          </div>
-          <div>
-            <p className="text-sm text-[var(--foreground)] mb-1">Lugar</p>
-            <p className="text-xl font-bold">{ticket.event.location}</p>
-          </div>
-          <div>
-            <p className="text-sm text-[var(--foreground)] mb-1">Precio</p>
-            <p className="text-xl font-bold">
-              ARS {ticket.event.price.toLocaleString("es-AR")}
+
+          <div className="rw-ticket__perf" />
+
+          <div className="rw-ticket__stub">
+            <div className="rw-ticket__qr">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={ticket.qr_code_url}
+                alt="QR de la entrada"
+                width={256}
+                height={256}
+                className="h-64 w-64 max-w-full"
+              />
+            </div>
+            <p className="rw-ticket__hint">
+              Escaneá este QR en la entrada del evento
             </p>
           </div>
-        </div>
+        </article>
 
-        <div className="mb-8">
-          <h2 className="text-xl font-medium text-[var(--foreground)] mb-2">
-            {ticket.buyer_name} {ticket.buyer_lastname}
-          </h2>
-          <p className="text-sm text-[var(--foreground)]">{ticket.buyer_email}</p>
-          <p className="text-xs text-[var(--foreground)] mt-2 break-all">
-            Identificador: {ticket.id}
-          </p>
+        <div className="mt-8 text-center">
+          <Link href="/" className="rw-link">
+            Volver al festival
+          </Link>
         </div>
-
-        <div className="bg-white border rounded-md p-4 inline-block">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={ticket.qr_code_url}
-            alt="QR de la entrada"
-            width={256}
-            height={256}
-            className="w-64 h-64"
-          />
-        </div>
-
-        <p className="text-center text-[var(--foreground)] mt-8">
-          Escaneá este QR en la entrada del evento
-        </p>
       </main>
     </div>
   );

@@ -1,163 +1,137 @@
+/* ==========================================================================
+   Festival Wachín — checkout (Woodstock '69 inspired)
+   ========================================================================== */
+
+.checkout__header {
+  text-align: center;
+  margin-bottom: 22px;
+}
+
+.checkout__title {
+  margin: 8px 0 0;
+  font-size: clamp(2rem, 8vw, 2.7rem);
+  line-height: 1;
+  color: var(--ink);
+  text-shadow: 3px 3px 0 var(--gold);
+}
+
+.checkout__subtitle {
+  margin: 14px auto 0;
+  max-width: 34ch;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+
+/* Form panel -------------------------------------------------------------- */
 form {
-  padding: 30px;
-  border: 1px solid #8b5cf644;
-  border-radius: 24px;
-  background: linear-gradient(
-    145deg,
-    rgba(24, 16, 46, 0.94),
-    rgba(8, 12, 30, 0.96)
-  );
-  box-shadow:
-    0 20px 70px #00000055,
-    0 0 35px #7c3aed12,
-    inset 0 1px 0 #ffffff0b;
-  backdrop-filter: blur(16px);
+  padding: 28px 24px;
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: 7px 7px 0 rgba(44, 29, 19, 0.16);
 }
 
-/* Etiquetas */
 form label {
-  color: #e9e2ff;
-  font-weight: 600;
-  letter-spacing: 0.015em;
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
-/* Campos de texto */
-form input {
-  min-height: 48px;
-  color: #ffffff;
-  background: #0b0a19;
-  border: 1px solid #5b4b7e;
-  border-radius: 10px;
+form input,
+form select {
+  min-height: 50px;
+  color: var(--ink);
+  background: #fffdf6;
+  border: 2px solid var(--ink-soft);
+  border-radius: 12px;
+  font-family: var(--font-body);
+  font-size: 1rem;
   transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    background 0.2s ease;
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 form input::placeholder {
-  color: #827b9b;
+  color: #a08d72;
 }
 
-form input:hover {
-  border-color: #8b5cf6;
+form input:hover,
+form select:hover {
+  border-color: var(--purple);
 }
 
-form input:focus {
-  background: #100d24;
-  border-color: #a78bfa;
-  box-shadow: 0 0 0 3px #8b5cf626;
-  outline: none;
-}
-
-/* Selector de entradas */
-form select {
-  min-height: 48px;
-  color: #ffffff;
-  background-color: #0b0a19;
-  border: 1px solid #5b4b7e;
-  border-radius: 10px;
-  cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
+form input:focus,
 form select:focus {
-  border-color: #a78bfa;
-  box-shadow: 0 0 0 3px #8b5cf626;
   outline: none;
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px rgba(108, 74, 156, 0.25);
+}
+
+form select {
+  cursor: pointer;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 20px) calc(50% - 3px),
+    calc(100% - 14px) calc(50% - 3px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+  padding-right: 40px;
 }
 
 form select option {
-  color: #ffffff;
-  background: #100d24;
+  color: var(--ink);
+  background: var(--cream);
 }
 
-/* Botón principal */
-form button[type="submit"] {
-  min-height: 52px;
-  margin-top: 8px;
-  color: #ffffff;
-  background: linear-gradient(105deg, #7c3aed, #635bdf 52%, #2563eb);
-  border: 1px solid #ffffff25;
-  border-radius: 12px;
-  font-size: 0.95rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  box-shadow:
-    0 8px 28px #6d28d944,
-    0 0 35px #3b82f61a;
-  cursor: pointer;
-  transition:
-    transform 0.2s ease,
-    filter 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-form button[type="submit"]:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.14);
-  box-shadow:
-    0 12px 35px #6d28d966,
-    0 0 45px #3b82f633;
-}
-
-form button[type="submit"]:active {
-  transform: scale(0.985);
-}
-
-form button[type="submit"]:focus-visible {
-  outline: 3px solid #c4b5fd;
-  outline-offset: 4px;
-}
-
-/* Volver al inicio */
-form a {
-  color: #b9a8ef;
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-
-form a:hover {
-  color: #ffffff;
-}
-
-/* Mensajes de validación */
-form p.text-red-600 {
-  color: #fda4af;
+/* Validation messages ----------------------------------------------------- */
+.checkout__error {
+  margin: 8px 0 0;
   font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--red);
 }
 
-/* Panel de error */
-main > div:has(> h2) {
-  border: 1px solid #fb718555;
+.checkout__back {
+  font-size: 0.85rem;
+}
+
+/* Notice panels (error / pending) ----------------------------------------- */
+.checkout__notice {
+  padding: 26px 22px;
+  margin-bottom: 20px;
+  text-align: center;
+  border: 3px solid var(--ink);
   border-radius: 18px;
-  background: linear-gradient(145deg, #301225, #160c20);
-  color: #ffe4e6;
-  box-shadow: 0 12px 35px #00000030;
+  box-shadow: 6px 6px 0 rgba(44, 29, 19, 0.16);
 }
 
-/* Panel de procesamiento */
-main > div:has(> h2) h2 {
-  color: #ffffff;
+.checkout__notice h2 {
+  margin: 0 0 10px;
+  font-size: 1.6rem;
+  color: var(--ink);
 }
 
-/* Responsive */
+.checkout__notice p {
+  margin: 0 0 16px;
+  color: var(--ink-soft);
+}
+
+.checkout__notice--error {
+  background: #f4d3cc;
+  border-color: var(--red);
+}
+
+.checkout__notice--pending {
+  background: #f6e3b5;
+  border-color: var(--gold);
+}
+
+/* Responsive -------------------------------------------------------------- */
 @media (max-width: 480px) {
   form {
-    padding: 22px 18px;
-    border-radius: 20px;
-  }
-
-  form button[type="submit"] {
-    font-size: 0.9rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  form *,
-  form *::before,
-  form *::after {
-    transition-duration: 0.01ms !important;
+    padding: 22px 16px;
+    border-radius: 18px;
   }
 }

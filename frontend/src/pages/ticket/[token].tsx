@@ -8,9 +8,11 @@ export default function TicketByTokenPage() {
 
   if (!router.isReady) {
     return (
-      <div className="min-h-screen bg-[var(--background)] px-4 py-12">
-        <main className="max-w-md mx-auto text-center">
-          <p className="text-lg text-[var(--foreground)]">Cargando entrada...</p>
+      <div className="min-h-screen px-4 py-10 sm:py-16">
+        <main className="mx-auto w-full max-w-md text-center">
+          <p className="text-lg font-semibold text-[var(--ink-soft)]">
+            Cargando tu entrada...
+          </p>
         </main>
       </div>
     );
@@ -18,14 +20,16 @@ export default function TicketByTokenPage() {
 
   if (typeof token !== "string" || !token) {
     return (
-      <div className="min-h-screen bg-[var(--background)] px-4 py-12">
-        <main className="max-w-md mx-auto text-center">
-          <h2 className="text-2xl font-bold text-[var(--foreground)] mb-4">
-            Enlace inválido
-          </h2>
-          <Link href="/" className="text-[var(--foreground)] hover:underline">
-            Volver al festival
-          </Link>
+      <div className="min-h-screen px-4 py-10 sm:py-16">
+        <main className="mx-auto w-full max-w-md text-center">
+          <div className="rw-panel px-6 py-10">
+            <h1 className="rw-display mb-4 text-3xl text-[var(--ink)]">
+              Enlace inválido
+            </h1>
+            <Link href="/" className="rw-link">
+              Volver al festival
+            </Link>
+          </div>
         </main>
       </div>
     );

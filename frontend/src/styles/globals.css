@@ -3,25 +3,294 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Woodstock '69 palette */
+  --paper: #f2e6cd;
+  --paper-deep: #e6d4ae;
+  --cream: #fbf5e6;
+  --ink: #2c1d13;
+  --ink-soft: #6b543d;
+  --orange: #d1602a;
+  --gold: #e3a72f;
+  --red: #b6372b;
+  --purple: #6c4a9c;
+  --green: #5f7a3f;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+
+  --font-display: var(--font-caprasimo), "Caprasimo", "Times New Roman", serif;
+  --font-body: var(--font-archivo), "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(circle at 50% -12%, rgba(227, 167, 47, 0.4), transparent 46%),
+    radial-gradient(circle at 8% 28%, rgba(214, 96, 42, 0.12), transparent 30%),
+    radial-gradient(circle at 92% 18%, rgba(108, 74, 156, 0.14), transparent 32%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(44, 29, 19, 0.028) 0px,
+      rgba(44, 29, 19, 0.028) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  background-attachment: fixed;
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+::selection {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+/* Font variables from next/font are scoped to the app wrapper */
+.app-root {
+  font-family: var(--font-body);
+  color: var(--ink);
+}
+
+@layer components {
+  /* Retro building blocks reused across checkout, ticket and scanner */
+  .rw-display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+
+  .rw-eyebrow {
+    margin: 0;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--orange);
+  }
+
+  .rw-panel {
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 18px;
+    box-shadow: 6px 6px 0 rgba(44, 29, 19, 0.16);
+  }
+
+  .rw-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    line-height: 1;
+    color: var(--cream);
+    background: var(--red);
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    padding: 15px 34px;
+    cursor: pointer;
+    text-decoration: none;
+    box-shadow: 5px 5px 0 var(--gold);
+    transition:
+      transform 0.18s ease,
+      box-shadow 0.18s ease,
+      filter 0.18s ease;
+  }
+
+  .rw-button:hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 8px 8px 0 var(--gold);
+    filter: brightness(1.04);
+  }
+
+  .rw-button:active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 var(--gold);
+  }
+
+  .rw-button:focus-visible {
+    outline: 4px solid var(--purple);
+    outline-offset: 4px;
+  }
+
+  .rw-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: 5px 5px 0 var(--gold);
+  }
+
+  .rw-link {
+    color: var(--purple);
+    font-weight: 600;
+    text-decoration: none;
+    border-bottom: 2px solid currentColor;
+    transition: color 0.2s ease;
+  }
+
+  .rw-link:hover {
+    color: var(--orange);
+  }
+
+  /* Ticket ----------------------------------------------------------------- */
+  .rw-ticket {
+    position: relative;
+    overflow: hidden;
+    text-align: center;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 20px;
+    box-shadow: 8px 8px 0 rgba(44, 29, 19, 0.18);
+  }
+
+  .rw-ticket__body {
+    padding: 28px 24px 22px;
+  }
+
+  .rw-ticket__event {
+    margin: 0;
+    font-size: clamp(1.9rem, 7vw, 2.7rem);
+    line-height: 1;
+    color: var(--ink);
+  }
+
+  .rw-ticket__stamp {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 4px 16px;
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border: 3px solid currentColor;
+    border-radius: 8px;
+    transform: rotate(-4deg);
+  }
+
+  .rw-ticket__stamp--active {
+    color: var(--green);
+  }
+  .rw-ticket__stamp--used {
+    color: var(--orange);
+  }
+  .rw-ticket__stamp--cancelled {
+    color: var(--red);
+  }
+
+  .rw-ticket__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin: 26px 0 0;
+    text-align: center;
+  }
+
+  .rw-ticket__label {
+    margin: 0 0 4px;
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--orange);
+  }
+
+  .rw-ticket__value {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    color: var(--ink);
+  }
+
+  .rw-ticket__buyer {
+    margin: 26px 0 0;
+  }
+
+  .rw-ticket__buyer-name {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    color: var(--ink);
+  }
+
+  .rw-ticket__buyer-email {
+    margin: 4px 0 0;
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+  }
+
+  .rw-ticket__id {
+    margin: 10px 0 0;
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+    word-break: break-all;
+    color: var(--ink-soft);
+  }
+
+  .rw-ticket__perf {
+    position: relative;
+    margin: 0 24px;
+    border-top: 3px dashed rgba(44, 29, 19, 0.4);
+  }
+
+  .rw-ticket__perf::before,
+  .rw-ticket__perf::after {
+    content: "";
+    position: absolute;
+    top: -10px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--paper);
+  }
+
+  .rw-ticket__perf::before {
+    left: -34px;
+  }
+  .rw-ticket__perf::after {
+    right: -34px;
+  }
+
+  .rw-ticket__stub {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 26px 24px 30px;
+  }
+
+  .rw-ticket__qr {
+    display: inline-block;
+    padding: 12px;
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: 14px;
+  }
+
+  .rw-ticket__hint {
+    margin: 18px 0 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

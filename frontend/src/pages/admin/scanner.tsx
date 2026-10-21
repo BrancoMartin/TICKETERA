@@ -247,56 +247,59 @@ export default function ScannerPage() {
   };
 
   const feedbackClasses: Record<Status, string> = {
-    idle: "bg-gray-100 text-gray-800",
-    valid: "bg-green-600 text-white",
-    invalid: "bg-red-600 text-white",
-    error: "bg-yellow-100 text-yellow-900",
+    idle: "bg-[var(--cream)] text-[var(--ink)] border-2 border-[var(--ink)]",
+    valid: "bg-[var(--green)] text-[var(--cream)] border-2 border-[var(--ink)]",
+    invalid: "bg-[var(--red)] text-[var(--cream)] border-2 border-[var(--ink)]",
+    error: "bg-[var(--gold)] text-[var(--ink)] border-2 border-[var(--ink)]",
   };
 
   if (!secret) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-[var(--background)] px-4 py-12 pb-[max(3rem,env(safe-area-inset-bottom))]">
+      <div className="flex min-h-[100dvh] flex-col px-4 py-12 pb-[max(3rem,env(safe-area-inset-bottom))]">
         <main className="mx-auto w-full max-w-sm">
-          <h1 className="mb-4 text-center text-2xl font-bold text-[var(--foreground)]">
-            Scanner
-          </h1>
-          <label className="mb-2 block text-sm font-medium text-[var(--foreground)]">
-            Token de scanner
-          </label>
-          <input
-            type="password"
-            value={secretInput}
-            onChange={(e) => setSecretInput(e.target.value)}
-            placeholder="SCANNER_SECRET"
-            autoComplete="off"
-            enterKeyHint="go"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") saveSecret();
-            }}
-            className="mb-4 w-full rounded-md border border-gray-300 bg-white px-3 py-3 text-base"
-          />
-          <button
-            onClick={saveSecret}
-            className="w-full rounded-md bg-[var(--foreground)] px-6 py-4 font-medium text-[var(--background)] active:opacity-80"
-          >
-            Ingresar
-          </button>
+          <div className="rw-panel px-6 py-8">
+            <p className="rw-eyebrow text-center">Personal del evento</p>
+            <h1 className="rw-display mb-6 mt-2 text-center text-3xl text-[var(--ink)]">
+              Scanner
+            </h1>
+            <label className="mb-2 block text-sm font-bold text-[var(--ink)]">
+              Token de scanner
+            </label>
+            <input
+              type="password"
+              value={secretInput}
+              onChange={(e) => setSecretInput(e.target.value)}
+              placeholder="SCANNER_SECRET"
+              autoComplete="off"
+              enterKeyHint="go"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveSecret();
+              }}
+              className="mb-4 w-full rounded-xl border-2 border-[var(--ink-soft)] bg-[#fffdf6] px-4 py-3 text-base text-[var(--ink)] focus:border-[var(--purple)] focus:outline-none"
+            />
+            <button
+              onClick={saveSecret}
+              className="rw-button w-full"
+            >
+              Ingresar
+            </button>
+          </div>
         </main>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[var(--background)] px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div className="flex min-h-[100dvh] flex-col px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col">
-        <h1 className="mb-4 text-center text-2xl font-bold text-[var(--foreground)]">
+        <h1 className="rw-display mb-4 text-center text-3xl text-[var(--ink)]">
           Scanner
         </h1>
 
         <div
           role="status"
           aria-live="polite"
-          className={`mb-4 rounded-md p-5 text-center transition-colors ${feedbackClasses[status]}`}
+          className={`mb-4 rounded-2xl p-5 text-center transition-colors ${feedbackClasses[status]}`}
         >
           <p className="text-lg font-semibold">{message}</p>
           {detail && (
@@ -306,14 +309,14 @@ export default function ScannerPage() {
           )}
         </div>
 
-        <div className="relative mb-4 aspect-square overflow-hidden rounded-md bg-black">
+        <div className="relative mb-4 aspect-square overflow-hidden rounded-2xl border-4 border-[var(--ink)] bg-black">
           <video
             ref={videoRef}
             playsInline
             muted
             className="h-full w-full object-cover"
           />
-          <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-white/70" />
+          <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-[var(--gold)]" />
           {!cameraOn && (
             <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-white/80">
               Cámara apagada
@@ -327,17 +330,17 @@ export default function ScannerPage() {
             <div className="flex gap-3">
               <button
                 onClick={stopCamera}
-                className="flex-1 rounded-md bg-red-600 px-6 py-4 font-medium text-white active:opacity-80"
+                className="rw-button flex-1 bg-[var(--red)]"
               >
                 Detener cámara
               </button>
               {torchAvailable && (
                 <button
                   onClick={toggleTorch}
-                  className={`rounded-md px-6 py-4 font-medium active:opacity-80 ${
+                  className={`rw-button px-6 ${
                     torchOn
-                      ? "bg-yellow-400 text-black"
-                      : "border border-gray-300 text-[var(--foreground)]"
+                      ? "bg-[var(--gold)] text-[var(--ink)]"
+                      : "bg-[var(--cream)] text-[var(--ink)]"
                   }`}
                 >
                   Linterna
@@ -345,10 +348,7 @@ export default function ScannerPage() {
               )}
             </div>
           ) : (
-            <button
-              onClick={startCamera}
-              className="w-full rounded-md bg-[var(--foreground)] px-6 py-4 font-medium text-[var(--background)] active:opacity-80"
-            >
+            <button onClick={startCamera} className="rw-button w-full">
               Iniciar cámara
             </button>
           )}
@@ -360,7 +360,7 @@ export default function ScannerPage() {
               setSecretInput("");
               stopCamera();
             }}
-            className="w-full rounded-md border border-gray-300 px-6 py-3 text-sm text-[var(--foreground)]"
+            className="w-full rounded-full border-2 border-[var(--ink)] px-6 py-3 text-sm font-semibold text-[var(--ink)] active:opacity-80"
           >
             Cambiar token
           </button>

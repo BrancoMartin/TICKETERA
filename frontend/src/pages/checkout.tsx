@@ -69,15 +69,24 @@ export default function Checkout() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--background)] px-4 py-12 sm:px-6 sm:py-20">
-      <main className="max-w-md mx-auto">
+    <div className="min-h-screen px-4 py-10 sm:py-16">
+      <main className="mx-auto w-full max-w-md">
+        <header className="checkout__header">
+          <p className="rw-eyebrow">Festival Wachín</p>
+          <h1 className="rw-display checkout__title">Reservá tu entrada</h1>
+          <p className="checkout__subtitle">
+            Completá tus datos y seguí el pago en Mercado Pago.
+          </p>
+        </header>
+
         {state === "error" && (
-          <div className="bg-red-100 text-red-800 rounded-md p-8 mb-6 text-center">
-            <h2 className="text-2xl font-bold mb-2">Error en el pago</h2>
-            <p className="text-lg">{errorMessage}</p>
+          <div className="checkout__notice checkout__notice--error">
+            <h2 className="rw-display">Ups, algo salió mal</h2>
+            <p>{errorMessage}</p>
             <button
+              type="button"
               onClick={() => setState("idle")}
-              className="mt-4 inline-block text-[var(--foreground)] hover:underline"
+              className="rw-link"
             >
               Reintentar
             </button>
@@ -85,76 +94,68 @@ export default function Checkout() {
         )}
 
         {state === "redirect" && (
-          <div className="bg-yellow-100 text-[var(--foreground)] rounded-md p-8 mb-6 text-center">
-            <h2 className="text-2xl font-bold mb-2">Procesando pago</h2>
-            <p className="text-lg">
-              Estás siendo redirigido a Mercado Pago. Por favor, completa el
-              pago para continuar.
+          <div className="checkout__notice checkout__notice--pending">
+            <h2 className="rw-display">Procesando pago</h2>
+            <p>
+              Estás siendo redirigido a Mercado Pago. Completá el pago para
+              continuar.
             </p>
           </div>
         )}
 
         {state === "idle" && (
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-6" noValidate>
             <div>
-              <label className="block text-sm font-medium text-[var(--foreground)] mb-2">
-                Nombre(s)
-              </label>
+              <label className="block mb-2">Nombre(s)</label>
               <input
                 value={form.nombre}
                 onChange={(e) => setForm({ ...form, nombre: e.target.value })}
                 placeholder="Juan"
-                className="w-full rounded-md px-3 py-2 border border-gray-300 bg-white text-sm focus:outline-none focus:border-[var(--foreground)]"
+                className="w-full px-4 py-3"
                 required
               />
               {errors.nombre && (
-                <p className="text-sm text-red-600 mt-1">{errors.nombre}</p>
+                <p className="checkout__error">{errors.nombre}</p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[var(--foreground)] mb-2">
-                Apellido(s)
-              </label>
+              <label className="block mb-2">Apellido(s)</label>
               <input
                 value={form.apellido}
                 onChange={(e) => setForm({ ...form, apellido: e.target.value })}
                 placeholder="Pérez"
-                className="w-full rounded-md px-3 py-2 border border-gray-300 bg-white text-sm focus:outline-none focus:border-[var(--foreground)]"
+                className="w-full px-4 py-3"
                 required
               />
               {errors.apellido && (
-                <p className="text-sm text-red-600 mt-1">{errors.apellido}</p>
+                <p className="checkout__error">{errors.apellido}</p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[var(--foreground)] mb-2">
-                Email
-              </label>
+              <label className="block mb-2">Email</label>
               <input
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 type="email"
                 placeholder="juan.perez@example.com"
-                className="w-full rounded-md px-3 py-2 border border-gray-300 bg-white text-sm focus:outline-none focus:border-[var(--foreground)]"
+                className="w-full px-4 py-3"
                 required
               />
               {errors.email && (
-                <p className="text-sm text-red-600 mt-1">{errors.email}</p>
+                <p className="checkout__error">{errors.email}</p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[var(--foreground)] mb-2">
-                Cantidad de entradas (1-5)
-              </label>
+              <label className="block mb-2">Cantidad de entradas (1-5)</label>
               <select
                 value={form.cantidad}
                 onChange={(e) =>
                   setForm({ ...form, cantidad: parseInt(e.target.value, 10) })
                 }
-                className="w-full rounded-md px-3 py-2 border border-gray-300 bg-white text-sm focus:outline-none focus:border-[var(--foreground)]"
+                className="w-full px-4 py-3"
                 required
               >
                 {[1, 2, 3, 4, 5].map((n) => (
@@ -165,18 +166,12 @@ export default function Checkout() {
               </select>
             </div>
 
-            <button
-              type="submit"
-              className="w-full rounded-md px-6 py-3 bg-[var(--foreground)] text-[var(--background)] font-medium text-sm sm:text-base hover:bg-opacity-90 focus:outline-none"
-            >
+            <button type="submit" className="rw-button w-full">
               Continuar a Mercado Pago
             </button>
 
             <div className="text-center">
-              <Link
-                href="/"
-                className="text-sm text-[var(--foreground)] hover:underline"
-              >
+              <Link href="/" className="rw-link checkout__back">
                 Volver al inicio
               </Link>
             </div>
