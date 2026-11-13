@@ -73,7 +73,7 @@ Los errores de validación de FastAPI se normalizan a `400 BAD_REQUEST` con el m
 | 500 | `INTERNAL_ERROR` | Error no controlado. |
 | 502 | `PAYMENT_PROVIDER_ERROR` | Falla de Mercado Pago. |
 
-**Precedencia en el inicio de compra** (se evalúa en este orden y se devuelve el primer fallo): `401`/`403` de sesión → `404 NOT_FOUND` de evento → `400` de validación de payload (`BAD_REQUEST`, `INVALID_QUANTITY`, `INVALID_NAME`, `INVALID_EMAIL`) → `409 IDEMPOTENCY_CONFLICT` → `409 EVENT_NOT_ON_SALE` → `400 PAYMENT_EXPIRED` de preferencia/ventana → `SOLD_OUT` si la disponibilidad es exactamente 0 → `CAPACITY_EXCEEDED` si es mayor que 0 pero menor que la cantidad solicitada. Nunca se devuelven `SOLD_OUT` y `CAPACITY_EXCEEDED` juntos.
+**Precedencia en el inicio de compra** (se evalúa en este orden y se devuelve el primer fallo): `401`/`403` de sesión → `404 NOT_FOUND` de evento → `400` de validación de payload (`BAD_REQUEST`, `INVALID_QUANTITY`, `INVALID_NAME`, `INVALID_EMAIL`) → `409 IDEMPOTENCY_CONFLICT` → `409 EVENT_NOT_ON_SALE` → `409 PAYMENT_EXPIRED` de preferencia/ventana → `SOLD_OUT` si la disponibilidad es exactamente 0 → `CAPACITY_EXCEEDED` si es mayor que 0 pero menor que la cantidad solicitada. Nunca se devuelven `SOLD_OUT` y `CAPACITY_EXCEEDED` juntos.
 
 ### 1.4 Idempotencia de inicio de compra
 

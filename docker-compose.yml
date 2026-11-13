@@ -3,9 +3,9 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-festival}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-festival}
-      POSTGRES_DB: ${POSTGRES_DB:-festival_wachin}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -14,7 +14,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-festival} -d ${POSTGRES_DB:-festival_wachin}",
+          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}",
         ]
       interval: 5s
       timeout: 5s
@@ -26,17 +26,24 @@ services:
       dockerfile: backend/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-festival}:${POSTGRES_PASSWORD:-festival}@db:5432/${POSTGRES_DB:-festival_wachin}
+      # No usable defaults (T018): every value comes from the operator's .env.
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}
       DEBUG: "false"
-      BACKEND_PUBLIC_URL: http://localhost:8000
-      FRONTEND_PUBLIC_URL: http://localhost:3000
-      CORS_ORIGINS: '["http://localhost:3000"]'
-      SCANNER_SECRET: ${SCANNER_SECRET:-dev-scanner-secret}
+      BACKEND_PUBLIC_URL: ${BACKEND_PUBLIC_URL:-}
+      FRONTEND_PUBLIC_URL: ${FRONTEND_PUBLIC_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       MERCADO_PAGO_ACCESS_TOKEN: ${MERCADO_PAGO_ACCESS_TOKEN:-}
       MERCADO_PAGO_PUBLIC_KEY: ${MERCADO_PAGO_PUBLIC_KEY:-}
       MERCADO_PAGO_WEBHOOK_SECRET: ${MERCADO_PAGO_WEBHOOK_SECRET:-}
+      MP_ALLOWED_PAYMENT_TYPES: ${MP_ALLOWED_PAYMENT_TYPES:-}
+      RESERVATION_TTL_MINUTES: ${RESERVATION_TTL_MINUTES:-15}
+      MAX_TICKETS_PER_PURCHASE: ${MAX_TICKETS_PER_PURCHASE:-5}
+      ADMIN_USER: ${ADMIN_USER:-}
+      ADMIN_CREDENTIAL_HASH: ${ADMIN_CREDENTIAL_HASH:-}
+      SCANNER_SECRET: ${SCANNER_SECRET:-}
       SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_PORT: ${SMTP_PORT:-}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}

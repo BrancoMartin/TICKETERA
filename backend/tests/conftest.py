@@ -1,60 +1,98 @@
+"""Shared pytest fixtures backed by a disposable PostgreSQL database.
+
+The integration tests run against the database named by ``TEST_DATABASE_URL``
+(default ``postgresql+psycopg2://postgres@127.0.0.1:54329/fw_test``). The schema
+is rebuilt once per session with ``alembic upgrade head``; every test runs inside
+an outer transaction that is rolled back on teardown.
+
+Safety guard: the database name must end with ``_test`` so the suite can never
+wipe a development or production database.
+"""
+
+from __future__ import annotations
+
 import os
+from collections.abc import Iterator
+from pathlib import Path
 
-os.environ["DATABASE_URL"] = "sqlite+pysqlite:///./.pytest_festival.db"
-os.environ.setdefault("SCANNER_SECRET", "test-scanner-secret")
-os.environ["MERCADO_PAGO_WEBHOOK_SECRET"] = ""
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.orm import Session
 
-import uuid  # noqa: E402
-from datetime import date, time  # noqa: E402
+DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg2://postgres@127.0.0.1:54329/fw_test"
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL)
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+_test_url = make_url(TEST_DATABASE_URL)
+if not _test_url.drivername.startswith("postgresql"):
+    raise pytest.UsageError("TEST_DATABASE_URL must point to PostgreSQL")
+if not (_test_url.database or "").endswith("_test"):
+    raise pytest.UsageError(
+        "TEST_DATABASE_URL database name must end with '_test' (refusing to touch it)"
+    )
 
-from src.database import Base, SessionLocal, engine  # noqa: E402
-from src.main import app  # noqa: E402
-from src.models import Event  # noqa: E402
-
-EVENT_ID = uuid.UUID("a1b2c3d4-e5f6-7890-abcd-ef1234567890")
+# The application under test always runs with the test profile and the test DB.
+os.environ["APP_ENV"] = "test"
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
 
-@pytest.fixture(autouse=True)
-def fresh_db():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+def alembic_config(database_url: str):
+    """Build an Alembic config for the repository migrations and a target DB."""
+    from alembic.config import Config
 
-    db = SessionLocal()
+    config = Config(str(REPO_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(REPO_ROOT / "alembic"))
+    config.attributes["database_url"] = database_url
+    config.attributes["skip_logging_config"] = True
+    return config
+
+
+def reset_schema(engine: Engine) -> None:
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+
+
+@pytest.fixture(scope="session")
+def migrated_engine() -> Iterator[Engine]:
+    from alembic import command
+
+    engine = create_engine(TEST_DATABASE_URL, future=True)
+    reset_schema(engine)
+    command.upgrade(alembic_config(TEST_DATABASE_URL), "head")
     try:
-        db.add(
-            Event(
-                id=EVENT_ID,
-                name="Festival Wachín",
-                date=date(2026, 11, 7),
-                time=time(16, 0),
-                location="Villa Amelia",
-                capacity=150,
-                reserved_quantity=0,
-                price=7000.00,
-            )
-        )
-        db.commit()
+        yield engine
     finally:
-        db.close()
-
-    yield
-
-    Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 @pytest.fixture
-def client():
-    with TestClient(app) as c:
-        yield c
-
-
-@pytest.fixture
-def db():
-    session = SessionLocal()
+def db_session(migrated_engine: Engine) -> Iterator[Session]:
+    """Session bound to an outer transaction that is always rolled back."""
+    connection = migrated_engine.connect()
+    outer = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     try:
         yield session
     finally:
         session.close()
+        outer.rollback()
+        connection.close()
+
+
+@pytest.fixture
+def client(migrated_engine: Engine, db_session: Session):
+    from fastapi.testclient import TestClient
+
+    from src.database import get_db
+    from src.main import create_app
+
+    app = create_app()
+
+    def _override_get_db() -> Iterator[Session]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_get_db
+    with TestClient(app, raise_server_exceptions=False) as test_client:
+        yield test_client

@@ -1,5 +1,34 @@
-from .event import Event
-from .payment import Payment, PaymentStatus
-from .ticket import Ticket
+"""SQLAlchemy models of the multi-event schema (data-model.md §3). No Promotion model."""
 
-__all__ = ["Event", "Payment", "PaymentStatus", "Ticket"]
+from .email_outbox import EmailOutbox, EmailStatus
+from .event import Event, SalesStatus
+from .event_audit_log import EventAuditLog
+from .payment import (
+    Payment,
+    PaymentStatus,
+    ReservationStatus,
+    ReviewReason,
+    ReviewResolution,
+)
+from .payment_event import PaymentEvent, PaymentEventSource
+from .ticket import Ticket, TicketStatus
+from .webhook_event import WebhookEvent, WebhookResult
+
+__all__ = [
+    "EmailOutbox",
+    "EmailStatus",
+    "Event",
+    "EventAuditLog",
+    "Payment",
+    "PaymentEvent",
+    "PaymentEventSource",
+    "PaymentStatus",
+    "ReservationStatus",
+    "ReviewReason",
+    "ReviewResolution",
+    "SalesStatus",
+    "Ticket",
+    "TicketStatus",
+    "WebhookEvent",
+    "WebhookResult",
+]

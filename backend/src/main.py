@@ -1,36 +1,33 @@
+"""FastAPI application factory.
+
+Only the multi-event contract (contracts.md) is served; the 001 legacy routes are
+not implemented (FR-121, FR-123). The schema is managed by Alembic only.
+"""
+
+from __future__ import annotations
+
 from fastapi import FastAPI
-from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import health, payments, scanner, tickets, webhooks
-from .api.errors import (
-    APIError,
-    api_error_handler,
-    unhandled_error_handler,
-    validation_error_handler,
-)
-from .config import settings
+from .api import health
+from .api.errors import register_error_handlers
+from .config import Settings, get_settings
 
-app = FastAPI(
-    title=settings.APP_NAME,
-    version=settings.APP_VERSION,
-    debug=settings.DEBUG,
-)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, debug=False)
 
-app.add_exception_handler(APIError, api_error_handler)
-app.add_exception_handler(RequestValidationError, validation_error_handler)
-app.add_exception_handler(Exception, unhandled_error_handler)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    register_error_handlers(app)
+    app.include_router(health.router)
+    return app
 
-app.include_router(health.router)
-app.include_router(payments.router, prefix="/v1")
-app.include_router(webhooks.router, prefix="/v1")
-app.include_router(tickets.router, prefix="/v1")
-app.include_router(scanner.router, prefix="/v1")
+
+app = create_app()

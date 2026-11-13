@@ -16,6 +16,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 try:
     from dotenv import load_dotenv
 
+    # Never overrides variables already present in the environment.
     load_dotenv(BACKEND_DIR / ".env")
 except Exception:
     pass
@@ -24,27 +25,38 @@ except Exception:
 # access to the values within the .ini file in use.
 config = context.config
 
-# Interpret the config file for Python logging.
-if config.config_file_name is not None:
+# Interpret the config file for Python logging (skipped when embedded in tests).
+if config.config_file_name is not None and not config.attributes.get("skip_logging_config"):
     try:
-        fileConfig(config.config_file_name)
+        fileConfig(config.config_file_name, disable_existing_loggers=False)
     except Exception:
         import logging
 
         logging.basicConfig(level=logging.WARNING)
 
-# Import the application metadata and models
+# Import the model metadata only (no application settings are required here).
 from src.database import Base  # noqa: E402
 import src.models  # noqa: E402,F401
 
 target_metadata = Base.metadata
 
 
+def _database_url() -> str:
+    """Programmatic URL (tests) > DATABASE_URL env > alembic.ini; no default credential."""
+    url = (
+        config.attributes.get("database_url")
+        or os.getenv("DATABASE_URL")
+        or config.get_main_option("sqlalchemy.url")
+    )
+    if not url:
+        raise RuntimeError("DATABASE_URL is required to run migrations")
+    return url
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
-    url = os.getenv("DATABASE_URL") or config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=_database_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -56,15 +68,10 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode."""
-    url = os.getenv("DATABASE_URL")
-    if url:
-        config.set_main_option("sqlalchemy.url", url)
+    section = config.get_section(config.config_ini_section, {})
+    section["sqlalchemy.url"] = _database_url()
 
-    connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    connectable = engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
