@@ -96,3 +96,60 @@ def client(migrated_engine: Engine, db_session: Session):
     app.dependency_overrides[get_db] = _override_get_db
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
+
+
+# --- Administrative authentication (D-11). Every value below is TEST DATA. ---------------
+
+ADMIN_TEST_USER = "owner-test"
+ADMIN_TEST_PASSWORD = "synthetic-admin-password-0123"
+SCANNER_TEST_SECRET = "synthetic-scanner-secret-0123456789"
+
+
+@pytest.fixture(scope="session")
+def admin_credential_hash() -> str:
+    """Argon2id hash of the synthetic admin password (cheap parameters for tests)."""
+    from argon2 import PasswordHasher
+
+    return PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash(ADMIN_TEST_PASSWORD)
+
+
+@pytest.fixture
+def admin_settings(admin_credential_hash: str):
+    from src.config import Settings
+
+    return Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        APP_ENV="test",
+        DATABASE_URL=TEST_DATABASE_URL,
+        ADMIN_USER=ADMIN_TEST_USER,
+        ADMIN_CREDENTIAL_HASH=admin_credential_hash,
+        SCANNER_SECRET=SCANNER_TEST_SECRET,
+    )
+
+
+@pytest.fixture
+def admin_client(migrated_engine: Engine, db_session: Session, admin_settings):
+    """HTTPS test client (the session cookie is always ``Secure``), not logged in."""
+    from fastapi.testclient import TestClient
+
+    from src.database import get_db
+    from src.main import create_app
+
+    app = create_app(admin_settings)
+
+    def _override_get_db() -> Iterator[Session]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_get_db
+    with TestClient(app, base_url="https://testserver", raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def admin(admin_client):
+    """HTTPS test client with a valid administrative session cookie."""
+    response = admin_client.post(
+        "/v1/admin/session", json={"username": ADMIN_TEST_USER, "password": ADMIN_TEST_PASSWORD}
+    )
+    assert response.status_code == 200, response.text
+    return admin_client

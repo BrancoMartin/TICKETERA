@@ -6,17 +6,20 @@ not implemented (FR-121, FR-123). The schema is managed by Alembic only.
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import health
+from .api import admin_events, admin_session, health, public_events
 from .api.errors import register_error_handlers
 from .config import Settings, get_settings
+
+ADMIN_PATH_PREFIX = "/v1/admin"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, debug=False)
+    app.state.settings = settings
 
     app.add_middleware(
         CORSMiddleware,
@@ -25,8 +28,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        """contracts.md §1.7: ``nosniff`` everywhere; admin responses are never cached."""
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        if request.url.path.startswith(ADMIN_PATH_PREFIX):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(public_events.router)
+    app.include_router(admin_session.router)
+    app.include_router(admin_events.router)
     return app
 
 
