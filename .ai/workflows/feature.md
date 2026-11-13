@@ -1,4 +1,4 @@
-\# Feature Workflow — Festival Wachin
+# Feature Workflow — Ticketing Platform
 
 
 
@@ -6,7 +6,7 @@ This workflow defines how a feature task is implemented from the SDD to validate
 
 
 
-\## 1. Identify the task
+## 1. Identify the task
 
 
 
@@ -14,7 +14,7 @@ Start from:
 
 
 
-`specs/001-compra-entrada/tasks.md`
+`specs/002-multi-evento/tasks.md`
 
 
 
@@ -22,15 +22,15 @@ Identify:
 
 
 
-\- task ID
+- task ID
 
-\- task description
+- task description
 
-\- dependencies
+- dependencies
 
-\- responsible specialist
+- responsible specialist
 
-\- required validation
+- required validation
 
 
 
@@ -38,7 +38,7 @@ Never create an implementation task that does not exist in `tasks.md`.
 
 
 
-\## 2. Load context
+## 2. Load context
 
 
 
@@ -46,19 +46,19 @@ The assigned agent must read:
 
 
 
-1\. `.ai/context-protocol.md`
+1. `.ai/context-protocol.md`
 
-2\. `.ai/agent-rules.md`
+2. `.ai/agent-rules.md`
 
-3\. relevant agent instructions
+3. relevant agent instructions
 
-4\. assigned task
+4. assigned task
 
-5\. relevant specification
+5. relevant specification
 
-6\. relevant architecture/data model
+6. relevant architecture/data model
 
-7\. directly related implementation
+7. directly related implementation
 
 
 
@@ -66,7 +66,7 @@ Do not load unrelated documentation.
 
 
 
-\## 3. Dependency gate
+## 3. Dependency gate
 
 
 
@@ -74,13 +74,13 @@ Before starting implementation:
 
 
 
-\- verify all required dependencies are complete
+- verify all required dependencies are complete
 
-\- verify required contracts exist
+- verify required contracts exist
 
-\- verify required infrastructure exists
+- verify required infrastructure exists
 
-\- verify no blocking task remains
+- verify no blocking task remains
 
 
 
@@ -92,7 +92,7 @@ Do not work around missing dependencies by inventing architecture.
 
 
 
-\## 4. Assignment
+## 4. Assignment
 
 
 
@@ -100,7 +100,7 @@ The orchestrator assigns the task to the correct specialist.
 
 
 
-\### Infrastructure
+### Infrastructure
 
 
 
@@ -108,23 +108,23 @@ OpenCode / infrastructure agent.
 
 
 
-\### Backend
+### Backend
 
 
 
-Claude Code / backend agent.
+The selected OpenCode model (backend task).
 
 
 
-\### Frontend
+### Frontend
 
 
 
-Cursor / frontend agent.
+The selected OpenCode model (frontend task).
 
 
 
-\### Review
+### Review
 
 
 
@@ -132,7 +132,7 @@ Reviewer agent.
 
 
 
-\### Testing
+### Testing
 
 
 
@@ -140,7 +140,7 @@ Tester agent.
 
 
 
-\## 5. Implementation
+## 5. Implementation
 
 
 
@@ -148,19 +148,19 @@ The assigned agent:
 
 
 
-1\. reads the required context
+1. reads the required context
 
-2\. implements only the assigned task
+2. implements only the assigned task
 
-3\. follows the SDD
+3. follows the SDD
 
-4\. avoids unrelated refactors
+4. avoids unrelated refactors
 
-5\. works only inside its assigned worktree
+5. works only inside its assigned worktree
 
 
 
-\## 6. Self-validation
+## 6. Self-validation
 
 
 
@@ -168,15 +168,15 @@ Before handoff, the implementation agent must:
 
 
 
-\- run relevant tests
+- run relevant tests
 
-\- run relevant checks
+- run relevant checks
 
-\- inspect changed files
+- inspect changed files
 
-\- inspect Git diff
+- inspect Git diff
 
-\- verify task requirements
+- verify task requirements
 
 
 
@@ -184,23 +184,23 @@ Then produce a handoff containing:
 
 
 
-\- task ID
+- task ID
 
-\- summary
+- summary
 
-\- files changed
+- files changed
 
-\- tests executed
+- tests executed
 
-\- results
+- results
 
-\- blockers
+- blockers
 
-\- known limitations
+- known limitations
 
 
 
-\## 7. Review gate
+## 7. Review gate
 
 
 
@@ -208,21 +208,21 @@ The reviewer checks:
 
 
 
-\- SDD compliance
+- SDD compliance
 
-\- task requirements
+- task requirements
 
-\- architecture
+- architecture
 
-\- changed files
+- changed files
 
-\- Git diff
+- Git diff
 
-\- security
+- security
 
-\- tests
+- tests
 
-\- unintended changes
+- unintended changes
 
 
 
@@ -230,11 +230,11 @@ Result must be:
 
 
 
-\- PASS
+- PASS
 
-\- FAIL
+- FAIL
 
-\- BLOCKED
+- BLOCKED
 
 
 
@@ -250,7 +250,7 @@ Do not continue dependent tasks.
 
 
 
-\## 8. Test gate
+## 8. Test gate
 
 
 
@@ -262,11 +262,11 @@ Result must be:
 
 
 
-\- PASS
+- PASS
 
-\- FAIL
+- FAIL
 
-\- BLOCKED
+- BLOCKED
 
 
 
@@ -286,7 +286,7 @@ Identify the environmental or dependency blocker.
 
 
 
-\## 9. Completion
+## 9. Completion
 
 
 
@@ -294,19 +294,19 @@ A task can only be marked complete when:
 
 
 
-\- implementation is complete
+- implementation is complete
 
-\- relevant tests pass
+- relevant tests pass
 
-\- review passes
+- review passes
 
-\- no blocking dependency remains
+- no blocking dependency remains
 
-\- the Git diff contains only expected changes
+- the Git diff contains only expected changes
 
 
 
-\## 10. Parallel execution
+## 10. Parallel execution
 
 
 
@@ -314,13 +314,13 @@ Parallel execution is allowed only when:
 
 
 
-\- tasks have no unresolved dependency
+- tasks have no unresolved dependency
 
-\- agents work in isolated worktrees
+- agents work in isolated worktrees
 
-\- tasks do not conflict on the same critical files
+- tasks do not conflict on the same critical files
 
-\- the SDD permits independent development
+- the SDD permits independent development
 
 
 
@@ -328,7 +328,7 @@ When in doubt, execute sequentially.
 
 
 
-\## 11. Integration
+## 11. Integration
 
 
 
@@ -336,15 +336,15 @@ After required tasks are complete:
 
 
 
-1\. integrate the work
+1. integrate the work
 
-2\. inspect the combined diff
+2. inspect the combined diff
 
-3\. run integration tests
+3. run integration tests
 
-4\. run relevant regression tests
+4. run relevant regression tests
 
-5\. verify SDD compliance
+5. verify SDD compliance
 
 
 
@@ -352,7 +352,7 @@ Do not declare the feature complete before final validation.
 
 
 
-\## 12. Final report
+## 12. Final report
 
 
 
@@ -360,19 +360,19 @@ Report:
 
 
 
-\- completed tasks
+- completed tasks
 
-\- reviewed tasks
+- reviewed tasks
 
-\- tested tasks
+- tested tasks
 
-\- failed tasks
+- failed tasks
 
-\- blocked tasks
+- blocked tasks
 
-\- remaining dependencies
+- remaining dependencies
 
-\- integration status
+- integration status
 
 
 

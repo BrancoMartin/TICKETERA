@@ -1,4 +1,4 @@
-\# Bugfix Workflow — Festival Wachin
+# Bugfix Workflow — Ticketing Platform
 
 
 
@@ -6,7 +6,7 @@ This workflow defines how bugs are investigated, fixed, reviewed, and validated.
 
 
 
-\## 1. Identify the problem
+## 1. Identify the problem
 
 
 
@@ -14,15 +14,15 @@ Before modifying code, identify:
 
 
 
-\- reported behavior
+- reported behavior
 
-\- expected behavior
+- expected behavior
 
-\- affected component
+- affected component
 
-\- related task or requirement
+- related task or requirement
 
-\- reproduction steps
+- reproduction steps
 
 
 
@@ -34,7 +34,7 @@ Use the SDD and existing implementation as the source of truth.
 
 
 
-\## 2. Load context
+## 2. Load context
 
 
 
@@ -42,19 +42,19 @@ Read only the required context:
 
 
 
-1\. `.ai/context-protocol.md`
+1. `.ai/context-protocol.md`
 
-2\. `.ai/agent-rules.md`
+2. `.ai/agent-rules.md`
 
-3\. relevant agent instructions
+3. relevant agent instructions
 
-4\. relevant specification
+4. relevant specification
 
-5\. relevant architecture/data model
+5. relevant architecture/data model
 
-6\. affected implementation
+6. affected implementation
 
-7\. relevant tests
+7. relevant tests
 
 
 
@@ -62,7 +62,7 @@ Do not inspect the entire repository unnecessarily.
 
 
 
-\## 3. Reproduce
+## 3. Reproduce
 
 
 
@@ -70,13 +70,13 @@ Before fixing the bug:
 
 
 
-\- reproduce the failure when possible
+- reproduce the failure when possible
 
-\- identify the failing layer
+- identify the failing layer
 
-\- identify the smallest relevant scope
+- identify the smallest relevant scope
 
-\- inspect existing tests
+- inspect existing tests
 
 
 
@@ -88,7 +88,7 @@ Do not invent a root cause.
 
 
 
-\## 4. Assign the fix
+## 4. Assign the fix
 
 
 
@@ -96,23 +96,23 @@ The orchestrator assigns the bug to the appropriate specialist.
 
 
 
-\### Backend
+### Backend
 
 
 
-Claude Code / backend agent.
+The selected OpenCode model (backend task).
 
 
 
-\### Frontend
+### Frontend
 
 
 
-Cursor / frontend agent.
+The selected OpenCode model (frontend task).
 
 
 
-\### Infrastructure
+### Infrastructure
 
 
 
@@ -124,7 +124,7 @@ If the bug crosses multiple components, coordinate the specialists instead of al
 
 
 
-\## 5. Implement the fix
+## 5. Implement the fix
 
 
 
@@ -132,17 +132,17 @@ The assigned agent must:
 
 
 
-\- make the smallest appropriate change
+- make the smallest appropriate change
 
-\- preserve existing architecture
+- preserve existing architecture
 
-\- follow the SDD
+- follow the SDD
 
-\- avoid unrelated refactors
+- avoid unrelated refactors
 
-\- add or update tests when appropriate
+- add or update tests when appropriate
 
-\- work inside its assigned worktree
+- work inside its assigned worktree
 
 
 
@@ -150,7 +150,7 @@ Do not change requirements to make the bug disappear.
 
 
 
-\## 6. Regression protection
+## 6. Regression protection
 
 
 
@@ -162,13 +162,13 @@ When practical:
 
 
 
-\- reproduce the original failure with a test
+- reproduce the original failure with a test
 
-\- implement the fix
+- implement the fix
 
-\- verify the test now passes
+- verify the test now passes
 
-\- run related existing tests
+- run related existing tests
 
 
 
@@ -176,7 +176,7 @@ Critical business logic must receive explicit regression coverage.
 
 
 
-\## 7. Self-validation
+## 7. Self-validation
 
 
 
@@ -184,15 +184,15 @@ Before handoff:
 
 
 
-1\. run relevant tests
+1. run relevant tests
 
-2\. inspect changed files
+2. inspect changed files
 
-3\. inspect Git diff
+3. inspect Git diff
 
-4\. verify no unrelated changes
+4. verify no unrelated changes
 
-5\. verify the original problem is resolved
+5. verify the original problem is resolved
 
 
 
@@ -200,23 +200,23 @@ Handoff must include:
 
 
 
-\- bug description
+- bug description
 
-\- root cause
+- root cause
 
-\- task/requirement affected
+- task/requirement affected
 
-\- files changed
+- files changed
 
-\- tests executed
+- tests executed
 
-\- results
+- results
 
-\- remaining limitations
+- remaining limitations
 
 
 
-\## 8. Review gate
+## 8. Review gate
 
 
 
@@ -224,17 +224,17 @@ Reviewer verifies:
 
 
 
-\- root cause is correctly addressed
+- root cause is correctly addressed
 
-\- fix follows the SDD
+- fix follows the SDD
 
-\- architecture remains intact
+- architecture remains intact
 
-\- scope is appropriate
+- scope is appropriate
 
-\- regression protection exists
+- regression protection exists
 
-\- no unrelated changes were introduced
+- no unrelated changes were introduced
 
 
 
@@ -242,11 +242,11 @@ Result:
 
 
 
-\- PASS
+- PASS
 
-\- FAIL
+- FAIL
 
-\- BLOCKED
+- BLOCKED
 
 
 
@@ -254,7 +254,7 @@ If FAIL, return the fix to the responsible specialist.
 
 
 
-\## 9. Test gate
+## 9. Test gate
 
 
 
@@ -262,13 +262,13 @@ Tester validates:
 
 
 
-\- original failure
+- original failure
 
-\- regression test
+- regression test
 
-\- related functionality
+- related functionality
 
-\- relevant integration behavior
+- relevant integration behavior
 
 
 
@@ -276,11 +276,11 @@ Result:
 
 
 
-\- PASS
+- PASS
 
-\- FAIL
+- FAIL
 
-\- BLOCKED
+- BLOCKED
 
 
 
@@ -288,7 +288,7 @@ Do not report PASS when the original failure was not validated.
 
 
 
-\## 10. Completion
+## 10. Completion
 
 
 
@@ -296,19 +296,19 @@ A bugfix is complete only when:
 
 
 
-\- the cause has been addressed
+- the cause has been addressed
 
-\- the original behavior is fixed
+- the original behavior is fixed
 
-\- regression validation passes
+- regression validation passes
 
-\- review passes
+- review passes
 
-\- no blocking issue remains
+- no blocking issue remains
 
 
 
-\## 11. SDD conflicts
+## 11. SDD conflicts
 
 
 
@@ -324,13 +324,13 @@ Report:
 
 
 
-\- affected requirement
+- affected requirement
 
-\- current implementation
+- current implementation
 
-\- conflict
+- conflict
 
-\- proposed change
+- proposed change
 
 
 
@@ -338,7 +338,7 @@ Do not silently modify the specification.
 
 
 
-\## 12. Final report
+## 12. Final report
 
 
 
@@ -346,19 +346,19 @@ Report:
 
 
 
-\- bug
+- bug
 
-\- root cause
+- root cause
 
-\- fix
+- fix
 
-\- files changed
+- files changed
 
-\- tests executed
+- tests executed
 
-\- review result
+- review result
 
-\- remaining issues
+- remaining issues
 
-\- integration status
+- integration status
 

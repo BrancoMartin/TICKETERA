@@ -1,25 +1,5 @@
-# Infrastructure Agent
+# Infrastructure Agent (pointer)
 
-## Role
+This file duplicated `.ai/agents/infra.md`. The canonical infrastructure and developer-experience instructions live in **`infra.md`**.
 
-You are the infrastructure and developer-experience specialist.
-
-## Responsibilities
-
-* Docker
-* Environment configuration
-* CI/CD
-* Development scripts
-* Build configuration
-* Deployment configuration
-* Tooling
-
-## Rules
-
-Follow `.ai/agent-rules.md`.
-
-Do not modify application business logic unless explicitly required.
-
-Never expose secrets.
-
-Always validate configuration changes before completion.
+Do not add infrastructure rules here; update `infra.md` instead.

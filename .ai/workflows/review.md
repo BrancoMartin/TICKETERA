@@ -1,4 +1,4 @@
-\# Review Workflow — Festival Wachin
+# Review Workflow — Ticketing Platform
 
 
 
@@ -6,7 +6,7 @@ This workflow defines how completed work is reviewed before integration.
 
 
 
-\## 1. Review target
+## 1. Review target
 
 
 
@@ -14,17 +14,17 @@ The review must identify:
 
 
 
-\- task ID
+- task ID
 
-\- implementation scope
+- implementation scope
 
-\- responsible agent
+- responsible agent
 
-\- changed files
+- changed files
 
-\- relevant specification
+- relevant specification
 
-\- required tests
+- required tests
 
 
 
@@ -32,7 +32,7 @@ The review must be tied to a concrete task or explicitly requested change.
 
 
 
-\## 2. Load context
+## 2. Load context
 
 
 
@@ -40,19 +40,19 @@ Read only:
 
 
 
-1\. `.ai/context-protocol.md`
+1. `.ai/context-protocol.md`
 
-2\. `.ai/agent-rules.md`
+2. `.ai/agent-rules.md`
 
-3\. `.ai/agents/reviewer.md`
+3. `.ai/agents/reviewer.md`
 
-4\. assigned task
+4. assigned task
 
-5\. relevant specification
+5. relevant specification
 
-6\. relevant architecture/data model
+6. relevant architecture/data model
 
-7\. changed implementation
+7. changed implementation
 
 
 
@@ -60,7 +60,7 @@ Do not load unrelated project documentation.
 
 
 
-\## 3. Inspect the diff
+## 3. Inspect the diff
 
 
 
@@ -68,17 +68,17 @@ Review:
 
 
 
-\- modified files
+- modified files
 
-\- added files
+- added files
 
-\- deleted files
+- deleted files
 
-\- Git diff
+- Git diff
 
-\- tests
+- tests
 
-\- configuration changes
+- configuration changes
 
 
 
@@ -86,21 +86,21 @@ Look for:
 
 
 
-\- unrelated modifications
+- unrelated modifications
 
-\- unnecessary refactors
+- unnecessary refactors
 
-\- duplicated logic
+- duplicated logic
 
-\- architectural violations
+- architectural violations
 
-\- security problems
+- security problems
 
-\- missing validation
+- missing validation
 
 
 
-\## 4. SDD compliance
+## 4. SDD compliance
 
 
 
@@ -108,17 +108,17 @@ Verify that the implementation follows:
 
 
 
-\- task requirements
+- task requirements
 
-\- functional requirements
+- functional requirements
 
-\- technical decisions
+- technical decisions
 
-\- data model
+- data model
 
-\- architecture
+- architecture
 
-\- project constraints
+- project constraints
 
 
 
@@ -130,15 +130,15 @@ If the implementation conflicts with the SDD:
 
 
 
-\- identify the conflict
+- identify the conflict
 
-\- explain its impact
+- explain its impact
 
-\- return FAIL or BLOCKED as appropriate
+- return FAIL or BLOCKED as appropriate
 
 
 
-\## 5. Backend review
+## 5. Backend review
 
 
 
@@ -146,35 +146,35 @@ When backend code is involved, verify:
 
 
 
-\- API contracts
+- API contracts
 
-\- database constraints
+- database constraints
 
-\- transactions
+- transactions
 
-\- capacity control
+- capacity control
 
-\- concurrency handling
+- concurrency handling
 
-\- payment state transitions
+- payment state transitions
 
-\- Mercado Pago confirmation
+- Mercado Pago confirmation
 
-\- idempotency
+- idempotency
 
-\- ticket uniqueness
+- ticket uniqueness
 
-\- QR token handling
+- QR token handling
 
-\- ticket validation
+- ticket validation
 
-\- scanner behavior
+- scanner behavior
 
-\- security
+- security
 
 
 
-\## 6. Frontend review
+## 6. Frontend review
 
 
 
@@ -182,25 +182,25 @@ When frontend code is involved, verify:
 
 
 
-\- API contract usage
+- API contract usage
 
-\- backend as source of truth
+- backend as source of truth
 
-\- payment flow
+- payment flow
 
-\- ticket flow
+- ticket flow
 
-\- QR display
+- QR display
 
-\- scanner UI
+- scanner UI
 
-\- mobile-first behavior
+- mobile-first behavior
 
-\- absence of duplicated business logic
+- absence of duplicated business logic
 
 
 
-\## 7. Infrastructure review
+## 7. Infrastructure review
 
 
 
@@ -208,25 +208,25 @@ When infrastructure is involved, verify:
 
 
 
-\- Docker configuration
+- Docker configuration
 
-\- Docker Compose
+- Docker Compose
 
-\- environment variables
+- environment variables
 
-\- secret handling
+- secret handling
 
-\- health checks
+- health checks
 
-\- production configuration
+- production configuration
 
-\- deployment configuration
+- deployment configuration
 
-\- reproducibility
+- reproducibility
 
 
 
-\## 8. Test review
+## 8. Test review
 
 
 
@@ -238,19 +238,19 @@ Pay special attention to critical scenarios:
 
 
 
-\- concurrent purchases
+- concurrent purchases
 
-\- capacity limits
+- capacity limits
 
-\- payment idempotency
+- payment idempotency
 
-\- duplicate webhooks
+- duplicate webhooks
 
-\- ticket uniqueness
+- ticket uniqueness
 
-\- QR validation
+- QR validation
 
-\- single-use tickets
+- single-use tickets
 
 
 
@@ -258,7 +258,7 @@ Do not consider tests sufficient merely because they exist.
 
 
 
-\## 9. Review result
+## 9. Review result
 
 
 
@@ -266,7 +266,7 @@ The reviewer must return exactly one overall result:
 
 
 
-\### PASS
+### PASS
 
 
 
@@ -274,7 +274,7 @@ The implementation satisfies the task and no blocking problems were found.
 
 
 
-\### FAIL
+### FAIL
 
 
 
@@ -282,7 +282,7 @@ The implementation contains problems that must be corrected.
 
 
 
-\### BLOCKED
+### BLOCKED
 
 
 
@@ -290,7 +290,7 @@ The review cannot be completed because a dependency, environment, or required in
 
 
 
-\## 10. Findings
+## 10. Findings
 
 
 
@@ -298,17 +298,17 @@ Every finding must include:
 
 
 
-\- severity
+- severity
 
-\- file
+- file
 
-\- location when available
+- location when available
 
-\- problem
+- problem
 
-\- why it matters
+- why it matters
 
-\- recommended correction
+- recommended correction
 
 
 
@@ -320,7 +320,7 @@ Do not report stylistic preferences as blocking issues unless they violate an ex
 
 
 
-\## 11. Handoff
+## 11. Handoff
 
 
 
@@ -332,17 +332,17 @@ Provide:
 
 
 
-\- task ID
+- task ID
 
-\- summary
+- summary
 
-\- files reviewed
+- files reviewed
 
-\- tests reviewed
+- tests reviewed
 
-\- review result
+- review result
 
-\- remaining non-blocking observations
+- remaining non-blocking observations
 
 
 
@@ -362,17 +362,17 @@ Provide:
 
 
 
-\- blocker
+- blocker
 
-\- affected task
+- affected task
 
-\- missing dependency/information
+- missing dependency/information
 
-\- required next action
+- required next action
 
 
 
-\## 12. Final integration review
+## 12. Final integration review
 
 
 
@@ -380,19 +380,19 @@ Before final feature completion:
 
 
 
-1\. inspect the combined diff
+1. inspect the combined diff
 
-2\. verify all required tasks
+2. verify all required tasks
 
-3\. verify tests
+3. verify tests
 
-4\. verify architecture
+4. verify architecture
 
-5\. verify SDD compliance
+5. verify SDD compliance
 
-6\. identify unintended changes
+6. identify unintended changes
 
-7\. confirm no blocking findings remain
+7. confirm no blocking findings remain
 
 
 

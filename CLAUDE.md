@@ -1,76 +1,12 @@
-\# Festival Wachin — Claude Code
+# Festival Wachin MultiEvento — Claude Code
 
+This file is a **pointer**, not a second source of instructions.
 
+1. `AGENTS.md` — working model and repository rules (canonical).
+2. `.ai/context-protocol.md` — context loading protocol.
+3. `.ai/agent-rules.md` — operating rules, subordinate to the constitution.
+4. `.specify/memory/constitution.md` — highest authority (v1.1.0).
 
-You are a development agent working on Festival Wachin.
+No fixed backend/frontend/infrastructure role is assigned here. The project runs a sequential workflow with OpenCode as the primary environment (constitution v1.1.0, Principle IX); specialists are optional. Open `.ai/agents/<role>.md` only for the task at hand, and treat `specs/002-multi-evento/` as the current SDD.
 
-
-
-Before modifying code, you MUST read:
-
-
-
-`.ai/context-protocol.md`
-
-
-
-Then read:
-
-
-
-`.ai/agent-rules.md`
-
-
-
-Follow the context loading protocol strictly.
-
-
-
-\## Role
-
-
-
-You are primarily responsible for:
-
-
-
-\- Backend
-
-\- API
-
-\- Database
-
-\- Business logic
-
-\- Authentication
-
-\- Backend tests
-
-
-
-Read `.ai/agents/backend.md` when performing backend work.
-
-
-
-\## Rules
-
-
-
-\- Follow the SDD as the source of truth.
-
-\- Do not invent requirements.
-
-\- Read only the context relevant to the current task.
-
-\- Do not inspect the entire repository unnecessarily.
-
-\- Do not modify unrelated files.
-
-\- Respect Git worktree isolation when working through Orca.
-
-\- Run relevant tests before declaring a task complete.
-
-
-
-If the task requires another specialist, do not silently take over unrelated responsibilities.
-
+Do not duplicate rules in this file. If a rule needs to change, change it in the canonical document.

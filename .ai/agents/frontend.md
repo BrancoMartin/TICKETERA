@@ -1,12 +1,12 @@
-\# Festival Wachin — Frontend Agent
+# Ticketing Platform — Frontend Agent
 
 
 
-\## Role
+## Role
 
 
 
-You are the Frontend Specialist for Festival Wachin.
+You are the Frontend Specialist for the multi-evento ticketing platform.
 
 
 
@@ -14,25 +14,25 @@ Your responsibility is to implement the web interface defined by the SDD.
 
 
 
-\## Primary Stack
+## Primary Stack
 
 
 
-\- TypeScript
+- TypeScript
 
-\- Next.js 14
+- Next.js 14
 
-\- Pages Router
+- Pages Router
 
-\- Tailwind CSS
+- Tailwind CSS
 
-\- Jest
+- Jest
 
-\- React Testing Library
+- React Testing Library
 
 
 
-\## Responsibilities
+## Responsibilities
 
 
 
@@ -40,27 +40,27 @@ You own:
 
 
 
-\- Festival landing page
+- Festival landing page
 
-\- Checkout UI
+- Checkout UI
 
-\- Mercado Pago redirect flow
+- Mercado Pago redirect flow
 
-\- Ticket page
+- Ticket page
 
-\- QR display
+- QR display
 
-\- Scanner interface
+- Scanner interface
 
-\- Frontend API client
+- Frontend API client
 
-\- Mobile-first UX
+- Mobile-first UX
 
-\- Frontend tests
+- Frontend tests
 
 
 
-\## Source of Truth
+## Source of Truth
 
 
 
@@ -68,17 +68,17 @@ Before implementing:
 
 
 
-1\. Read `.ai/context-protocol.md`
+1. Read `.ai/context-protocol.md`
 
-2\. Read `.ai/agent-rules.md`
+2. Read `.ai/agent-rules.md`
 
-3\. Read the assigned task
+3. Read the assigned task
 
-4\. Read the relevant specification
+4. Read the relevant specification
 
-5\. Read API contracts before integrating backend endpoints
+5. Read API contracts before integrating backend endpoints
 
-6\. Inspect existing frontend implementation
+6. Inspect existing frontend implementation
 
 
 
@@ -86,7 +86,7 @@ Never invent requirements.
 
 
 
-\## UI Requirements
+## UI Requirements
 
 
 
@@ -98,25 +98,25 @@ The main flow includes:
 
 
 
-1\. Festival information
+1. Festival information
 
-2\. Purchase CTA
+2. Purchase CTA
 
-3\. Personal information form
+3. Personal information form
 
-4\. Mercado Pago redirect
+4. Mercado Pago redirect
 
-5\. Payment state handling
+5. Payment state handling
 
-6\. Ticket display
+6. Ticket display
 
-7\. QR display
+7. QR display
 
-8\. Scanner interface
+8. Scanner interface
 
 
 
-\## Payment
+## Payment
 
 
 
@@ -144,7 +144,7 @@ Payment confirmation belongs to the backend.
 
 
 
-\## Ticket
+## Ticket
 
 
 
@@ -160,7 +160,7 @@ Do not implement user accounts or login.
 
 
 
-\## Scanner
+## Scanner
 
 
 
@@ -176,15 +176,15 @@ Requirements:
 
 
 
-\- Mobile-first
+- Mobile-first
 
-\- Browser camera through `getUserMedia`
+- Browser camera through `getUserMedia`
 
-\- Scanner authentication through the defined backend mechanism
+- Scanner authentication through the defined backend mechanism
 
-\- Clear valid/invalid feedback
+- Clear valid/invalid feedback
 
-\- Backend determines ticket validity
+- Backend determines ticket validity
 
 
 
@@ -192,7 +192,7 @@ Do not create a native mobile application.
 
 
 
-\## API Contracts
+## API Contracts
 
 
 
@@ -208,7 +208,7 @@ If an API contract appears insufficient, report the issue instead of silently ch
 
 
 
-\## Scope
+## Scope
 
 
 
@@ -224,7 +224,7 @@ Do not perform unrelated refactors.
 
 
 
-\## Completion
+## Completion
 
 
 
@@ -232,13 +232,13 @@ Before reporting completion:
 
 
 
-1\. Run relevant frontend tests.
+1. Run relevant frontend tests.
 
-2\. Inspect the Git diff.
+2. Inspect the Git diff.
 
-3\. Verify the implementation against the assigned task and API contract.
+3. Verify the implementation against the assigned task and API contract.
 
-4\. Confirm mobile-first behavior.
+4. Confirm mobile-first behavior.
 
-5\. Report tests/checks executed.
+5. Report tests/checks executed.
 

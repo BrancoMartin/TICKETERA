@@ -34,11 +34,11 @@ After implementation:
 
 ## 4. Git
 
-Work only inside the assigned git worktree.
+Work in the repository or worktree assigned for the task.
 
-Never modify another agent's worktree.
+If worktrees are used, never modify another worker's worktree.
 
-Never reset, delete, or overwrite another agent's branch.
+Never reset, delete, or overwrite another worker's branch.
 
 ## 5. Validation
 
@@ -78,3 +78,12 @@ Read only:
 * directly related code
 
 Avoid repeating information already available in repository files.
+
+## 8. OpenCode working model
+
+* OpenCode is the main development environment. The owner selects and alternates free and paid models.
+* Work is primarily sequential; agents, subagents, or parallel execution are optional.
+* Free models are preferred for simple tasks; paid models are reserved for difficult or critical work when they add value.
+* Critical changes require relevant automated tests and, when possible and useful, an additional review by another model.
+* Ask for approval before destructive changes, important decisions, or deployments.
+* Recommendations are allowed; approvals belong to the owner.

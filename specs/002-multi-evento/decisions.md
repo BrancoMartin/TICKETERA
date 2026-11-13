@@ -1,0 +1,416 @@
+# Registro de decisiones y bloqueantes — Plataforma de Ticketing Multi-Evento
+
+**Estado**: registro vivo para revisión independiente. **No aprobado. No autoriza implementación.**
+**Fecha de corrección documental**: 2026-10-30 (actualización multi-evento; segunda ronda 2026-10-27; primera ronda 2026-10-25). **Tercera ronda: 2026-11-06** (decisiones del propietario D-20 a D-23, registradas por instrucción directa). **Revisión T009: 2026-11-08**.
+**Alcance**: centraliza las decisiones del propietario (D-01 a D-23), los bloqueantes de gobernanza y operación (B-01 a B-08) y los **criterios de bloqueo unificados** (§5). Es la **única fuente** de criterios de bloqueo: `plan.md`, `tasks.md`, `traceability.md`, `quickstart.md`, `operations.md` y `checklists/requirements.md` remiten a este documento.
+
+## 1. Reglas de este registro
+
+1. Una propuesta técnica no equivale a una decisión aprobada.
+2. Cada decisión tiene responsable, opciones, recomendación técnica (si corresponde), consecuencia de no decidir, **comportamiento seguro mientras está pendiente**, tareas bloqueadas y trabajo que puede prepararse.
+3. Ningún agente puede marcar una decisión como aprobada, inventar un valor comercial ni elegir una política de reembolso, contracargo o pago tardío.
+4. El "comportamiento seguro mientras está pendiente" es un requisito técnico conservador (no emitir, no liberar, registrar y derivar a revisión). **No es la política comercial** y no cierra la decisión.
+5. Las operaciones de seguridad (rotación, purga de historia, backups reales) requieren autorización y un procedimiento operativo separado (`operations.md`). No se ejecutan en esta etapa.
+6. Una decisión registrada debe incluir valor, fecha, responsable y evidencia (enlace, acta o mensaje).
+
+## 2. Clasificación del trabajo
+
+| Clase | Qué incluye | Requisito para avanzar |
+|---|---|---|
+| **Documental** | Especificaciones, contratos, modelo, tareas, checklists, trazabilidad, constitución enmendada (v1.1.0). | Ninguno (puerta **G-DOC**). |
+| **Preparación técnica reversible** | Verificación del esquema inicial en PostgreSQL aislado (T004), verificación de sandbox y documentación oficial del proveedor (T005), infraestructura de pruebas PostgreSQL (T010). No implementa funcionalidad de `002`. | Puerta **G-PREP** (§5). |
+| **Implementación de `002`** | Código de funcionalidades de `002` con valores de prueba explícitos; nunca valores comerciales definitivos hardcodeados. | Puerta **G-IMPL** + bloqueantes propios de cada tarea (§6). |
+| **Operaciones con datos reales** | Credenciales productivas, backups de producción, SMTP real, configuración comercial real. | Puerta **G-OPS** (§5). |
+| **Publicación y venta** | Evento publicado, venta abierta, cobros reales, emisión real. | Puerta **G-VENTA** (§5). |
+
+## 3. Decisiones del propietario
+
+> Ninguna de estas decisiones puede ser resuelta por un agente. Los valores "recomendados" son técnicos, no comerciales. D-01..D-09, D-14, D-17 y D-18 son comerciales/operativas del negocio; D-06, D-11, D-15, D-16 y D-19 combinan negocio y seguridad/infraestructura (el responsable figura en cada ficha). **D-05 y D-12 quedaron fuera del MVP; D-10 y D-13 están resueltas.** **D-20 a D-23 fueron resueltas por el propietario el 2026-11-06** (scanner postergado, listado de compradores, acompañantes opcionales, sin registro manual de ingresos). **D-11 y B-04 fueron aprobadas por el propietario el 2026-11-06.**
+
+### D-01 — Fecha definitiva
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | 12/12/2026; 13/12/2026; otra fecha; mantener pendiente. |
+| **Recomendación técnica** | Ninguna comercial. |
+| **Consecuencia de no decidir** | No se publica ni se vende. |
+| **Comportamiento seguro mientras pendiente** | `event_date = NULL`; evento no publicable (FR-004); la API pública no lo expone (FR-122). |
+| **Tareas bloqueadas** | Ninguna tarea de implementación. Bloquea **G-VENTA**. |
+| **Trabajo seguro** | Modelo, contratos, vista administrativa con "fecha a confirmar", pruebas con fechas sintéticas. |
+
+### D-02 — Capacidad total
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | Definir N; mantener pendiente. Capacidad por sector queda fuera de alcance. |
+| **Recomendación técnica** | Definir antes de abrir venta. `capacity IS NULL` nunca significa ilimitada. |
+| **Consecuencia de no decidir** | No se vende. |
+| **Comportamiento seguro mientras pendiente** | `capacity = NULL` bloquea publicación y compras. |
+| **Tareas bloqueadas** | Ninguna tarea de implementación (las pruebas usan capacidad sintética). Bloquea **G-VENTA**. |
+| **Trabajo seguro** | Invariantes y pruebas concurrentes con capacidad sintética en PostgreSQL aislado. |
+
+### D-03 — Precio final
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | Mantener ARS 10.000; otro valor. Precio por tramos fuera de alcance. |
+| **Recomendación técnica** | Configurable por evento; ARS 10.000 es solo valor inicial de referencia informado por el negocio y debe marcarse como provisional. |
+| **Consecuencia de no decidir** | No se publica ni se vende con precio definitivo. |
+| **Comportamiento seguro mientras pendiente** | El evento en borrador no es público (FR-122); el precio provisional no se expone. |
+| **Tareas bloqueadas** | Ninguna tarea de implementación. Bloquea **G-VENTA**. |
+| **Trabajo seguro** | Snapshot, cálculo decimal, pruebas con precio sintético. |
+
+### D-04 — Horario
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | Hora de inicio; mantener pendiente. |
+| **Consecuencia de no decidir** | No se publica ni se vende. |
+| **Comportamiento seguro mientras pendiente** | `start_time = NULL`; no publicable. |
+| **Tareas bloqueadas** | Ninguna tarea de implementación. Bloquea **G-VENTA**. |
+| **Trabajo seguro** | Modelo con hora nullable y vista administrativa con "hora a confirmar". |
+
+### D-05 — Activación y regla de 2x1 (fuera del MVP)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Fuera del MVP; no aprobada.** No se implementa ni se habilita. |
+| **Responsable** | Propietario/organizador (si algún día se propone). |
+| **Consecuencia** | La compra funciona sin promociones: precio único por entrada. |
+| **Comportamiento vigente** | No existen tablas, columnas, endpoints ni configuración de promociones (FR-028..FR-036 retirados). |
+| **Tareas bloqueadas** | Ninguna: las tareas de promociones se retiraron del plan. |
+
+### D-06 — Política de reembolsos, contracargos y liberación de capacidad
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador + criterio legal si corresponde. |
+| **Estado real** | **Abierta.** No existe ficha con fecha y evidencia de una confirmación del propietario sobre reembolsos manuales. Mientras siga abierta rige el comportamiento seguro de la fila siguiente: el reembolso se ejecuta y se registra a mano, sin automatismo, y no se libera capacidad automáticamente. |
+| **Opciones abiertas** | Ver `data-model.md` §4.5 (A, B, C, D), incluidas variantes para reembolso parcial, mediación y contracargo. |
+| **Recomendación técnica** | Opción A como punto de partida conservador para reembolso total sin uso; revisión manual para uso, parcial, mediación y contracargo. **No es una decisión.** |
+| **Comportamiento seguro mientras pendiente** | FR-116: se registra el estado real del proveedor, se marca `review_required`, se alerta; **no** se cancelan tickets ni se libera capacidad automáticamente. La corrección manual usa T064 con decisión explícita y auditada por caso; el reembolso manual se registra en `payment_events` (§4.8). |
+| **Tareas bloqueadas** | T058; acciones de devolución de T048. |
+| **Trabajo seguro** | Registro de estados, auditoría, alertas, corrección administrativa manual (T064) y registro de reembolso manual. |
+
+### D-07 — Ventana de venta
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | Sin ventana (la venta abre y cierra por acción administrativa explícita); inicio/fin explícitos. |
+| **Recomendación técnica** | Soportar `sale_starts_at`/`sale_ends_at` nulos. Publicar **no** abre la venta (FR-003); la venta abre solo con la acción `open`. |
+| **Consecuencia de no decidir** | Se opera con apertura y cierre manuales. |
+| **Tareas bloqueadas** | Ninguna. |
+
+### D-08 — Dirección, ciudad y referencias del lugar
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | Completar; dejar opcionales; ocultar. |
+| **Recomendación técnica** | Campos opcionales; la UI y el email muestran solo lo disponible (FR-126). |
+| **Tareas bloqueadas** | Ninguna de implementación. Contenido final antes de G-VENTA si el negocio lo exige. |
+
+### D-09 — Descripción, artistas, textos e imágenes
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | Proveer contenido; publicar sin él; no publicar. |
+| **Recomendación técnica** | No inventar contenido; renderizado condicional. |
+| **Tareas bloqueadas** | Ninguna de implementación. |
+
+### D-10 — Plataforma nueva o reutilización del proyecto original (resuelta)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-10-29).** |
+| **Decisión** | Se construye una **plataforma multi-evento nueva**, sobre una **base de datos nueva**. No se importan datos del proyecto original y no se hace rebranding del mismo. |
+| **Consecuencia** | No hay migración de datos, backfill ni renombrados. El nombre comercial, la fecha, el lugar, el precio y la capacidad del evento inicial siguen pendientes y se cargan desde el panel. |
+| **Evidencia** | Decisión registrada en esta ficha y aplicada en `spec.md`, `data-model.md`, `plan.md` y `tasks.md`. |
+| **Tareas afectadas** | T014 pasa a "esquema inicial desde cero"; T015 pasa a "cargar el evento inicial cuando el propietario confirme sus datos". |
+
+### D-11 — Mecanismo de autenticación administrativa (resuelta)
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario + seguridad. |
+| **Estado** | **Resuelta por el propietario (2026-11-06). Opción 1.** |
+| **Decisión** | El panel administrativo usa **una credencial única**. La contraseña se almacena como **hash seguro** (nunca en claro ni en la base), la sesión se protege con cookie firmada y toda operación sensible queda registrada en `event_audit_log` con actor y motivo. No hay cuentas de comprador ni RBAC. |
+| **Parámetros técnicos derivados** (no requieren nueva decisión) | Hash Argon2id (alternativa: bcrypt con costo ≥ 12) almacenado en variable de entorno; cookie `HttpOnly`, `Secure`, `SameSite=Strict`, expiración absoluta ≤ 12 h e inactividad ≤ 30 min; renovación del identificador de sesión al autenticar; comparación en tiempo constante; límite de intentos con bloqueo temporal. |
+| **Limitación aceptada** | La auditoría identifica la **credencial**, no a una persona (SC-015). Aceptado al elegir la opción 1. |
+| **Custodia y rotación** | El hash vive solo en el entorno del servidor (nunca en Git); rotación al menos cada 90 días y ante cualquier sospecha; el procedimiento se documenta en `operations.md` (T006). |
+| **Consecuencia** | La decisión ya no bloquea T023. Queda pendiente el cierre documental de B-06 (T006: procedimiento de custodia y rotación). |
+
+### D-12 — ¿El máximo por compra incluye bonificadas? (fuera del MVP)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Fuera del MVP; no aprobada.** No existen entradas bonificadas. |
+| **Comportamiento vigente** | La validación técnica cuenta la cantidad total de la compra contra `max_tickets_per_purchase` (FR-018). |
+| **Tareas bloqueadas** | Ninguna: las tareas de promociones se retiraron del plan. |
+
+### D-13 — ¿El proyecto original sigue accesible? (resuelta)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-10-29).** |
+| **Decisión** | El proyecto original (Festival Wachín) permanece **intacto y separado**. La plataforma nueva no modifica, no migra y no retira sus rutas. |
+| **Consecuencia** | La base nueva no tiene tickets ni enlaces legacy; no se implementan endpoints legacy (FR-123). |
+| **Evidencia** | Decisión registrada en esta ficha y aplicada en `spec.md`, `data-model.md`, `contracts.md` y `operations.md`. |
+| **Tareas afectadas** | T083, T085 y T086 se cancelan o se limitan a verificar que el proyecto original no fue tocado. |
+
+### D-14 — Cuenta de Mercado Pago
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador + finanzas. |
+| **Opciones** | Misma cuenta; cuenta nueva para la plataforma. |
+| **Consecuencia de no decidir** | No hay pagos reales ni conciliación. |
+| **Tareas bloqueadas** | Ninguna de implementación (sandbox). Bloquea **G-OPS** y **G-VENTA**. |
+
+### D-15 — Proveedor y remitente de email
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario + infraestructura. |
+| **Opciones** | SMTP existente; proveedor transaccional. |
+| **Tareas bloqueadas** | T007. Bloquea **G-OPS** y **G-VENTA**. |
+| **Trabajo seguro** | Outbox y pruebas con buzón de pruebas. |
+
+### D-16 — Expiración y revocación del `access_token`
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario + seguridad. |
+| **Opciones** | (a) Sin expiración en el MVP, aceptando el riesgo con los controles existentes; (b) expiración; (c) revocación administrativa. |
+| **Recomendación técnica** | (a) con controles `no-store`, `no-referrer`, rate limiting y token opaco; la revocación administrativa **no existe** hoy y sería trabajo adicional (opción c). **No es una decisión.** |
+| **Consecuencia de no decidir** | El riesgo residual **no está aceptado**: debe figurar como pendiente en la revisión de seguridad y en el go/no-go (T095). |
+| **Tareas bloqueadas** | T044. Debe estar decidida o aceptada explícitamente antes de **G-VENTA**. |
+
+### D-17 — Límite por persona entre compras
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador. |
+| **Opciones** | Solo límite por compra; límite por email (débil); identidad verificada (fuera de alcance). |
+| **Recomendación técnica** | Solo límite por compra; no usar email como identidad verificada. |
+| **Tareas bloqueadas** | T043. |
+
+### D-18 — Medios de pago permitidos y vigencia de la preferencia
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario/organizador + finanzas. |
+| **Problema** | Algunos medios de pago pueden aprobarse mucho después del inicio de la compra. Si el cobro ocurre después de liberada la reserva, se produce un pago tardío (FR-115). |
+| **Opciones** | (a) Solo medios de acreditación inmediata; (b) permitir medios diferidos con una reserva cuya duración cubra su plazo; (c) permitir medios diferidos aceptando que los cobros posteriores al vencimiento siguen el procedimiento de pago tardío. |
+| **Recomendación técnica** | Cualquiera es técnicamente segura gracias a FR-115, pero (a) minimiza los pagos tardíos. **No es una decisión.** |
+| **Consecuencia de no decidir** | No se configuran medios de pago productivos; no se abre la venta. |
+| **Comportamiento seguro mientras pendiente** | La configuración de medios de pago es explícita (`MP_ALLOWED_PAYMENT_TYPES`); en sandbox se usan valores de prueba. La vigencia de la preferencia se alinea con la reserva (FR-118). |
+| **Tareas bloqueadas** | Configuración productiva de T034. Bloquea **G-VENTA**. |
+| **Verificación pendiente** | V-02 y V-03 de `research.md` R19 (campos de vencimiento y exclusión de medios en la documentación oficial). |
+
+### D-19 — Retención de datos personales y backups
+
+| Campo | Detalle |
+|---|---|
+| **Responsable** | Propietario + criterio legal. |
+| **Opciones** | Plazo de retención de compradores, logs y backups; RPO/RTO. |
+| **Comportamiento seguro mientras pendiente** | No se eliminan datos; se minimiza lo recolectado y lo registrado (FR-105). |
+| **Tareas bloqueadas** | Ninguna de implementación. Debe decidirse o aceptarse explícitamente como pendiente antes de **G-VENTA**. |
+
+### D-20 — Scanner QR postergado (no bloqueante para el MVP)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-11-06).** |
+| **Decisión** | La validación de entradas en puerta queda **postergada** y **no bloquea** la entrega del MVP. El MVP debe completarse sin scanner operativo. Cuando se implemente, el escaneo marcará las entradas como `used` de forma automática (sin registro manual de ingresos). |
+| **Consecuencia documental** | US3 pasa a prioridad P3 (post-MVP). FR-069..FR-072, FR-121 y FR-123 se conservan como especificación del módulo futuro; los requisitos de emisión y vista del ticket (FR-062..FR-068) siguen en el MVP. El esquema conserva `qr_token`, `validation_enabled` y el estado `used` para no cerrar la arquitectura. |
+| **No implica** | No elimina la obligación de que ningún ticket se marque `used` sin validación atómica cuando el módulo exista; no habilita marcar ingresos a mano. |
+| **Evidencia** | Instrucción directa del propietario, 2026-11-06. |
+
+### D-21 — Listado de compradores obligatorio en el MVP
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-11-06).** |
+| **Decisión** | El panel administrativo **debe** incluir un listado de compradores del evento (compras con datos de contacto, cantidad, estado del pago, estado de las entradas y fecha). Es obligatorio para el MVP. |
+| **Límites** | El listado es de solo lectura, autenticado y paginado. No expone tokens ni secretos. El email se muestra enmascarado por defecto y el detalle completo se obtiene por acción administrativa explícita y auditada (FR-128). |
+| **Consecuencia documental** | Nuevos FR-127 y FR-128; contrato §7.9; tareas T100 y T101. |
+| **Evidencia** | Instrucción directa del propietario, 2026-11-06. |
+
+### D-22 — Nombres de acompañantes opcionales
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-11-06).** |
+| **Decisión** | Cada entrada puede llevar el nombre de su acompañante. El dato es **opcional**, se captura por entrada al iniciar la compra y se conserva como snapshot. |
+| **Límites** | No crea cuentas de comprador, no habilita transferencia ni reventa y no cambia el límite de 5 entradas por compra. No se usa para validar identidad en puerta. |
+| **Consecuencia documental** | Nuevo FR-129; columna `tickets.companion_name`; contrato §3.1 y §5.1; tarea T102. |
+| **Evidencia** | Instrucción directa del propietario, 2026-11-06. |
+
+### D-23 — Registro manual de ingresos fuera del MVP
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-11-06).** |
+| **Decisión** | El MVP **no** incluye registro manual de ingresos ni check-in manual. La marcación de entradas usadas será exclusivamente automática cuando exista el módulo de validación (D-20). |
+| **Consecuencia documental** | El panel administrativo muestra `used` como métrica derivada, sin acción de marcado manual. FR-021 sigue existiendo solo como corrección administrativa auditada de tickets, no como check-in. |
+| **Evidencia** | Instrucción directa del propietario, 2026-11-06. |
+
+## 4. Bloqueantes de gobernanza y operación
+### B-01 — Enmienda constitucional
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Cerrado en esta copia (2026-10-29).** |
+| **Responsable** | Propietario del proyecto. |
+| **Hecho verificado** | El propietario autorizó actualizar la constitución **solo en la copia multi-evento**. Se aplicó la enmienda B-01 y la constitución pasó a **v1.1.0** (ratificada 2026-09-04, enmendada 2026-10-29), con changelog y sin falsificar fechas. |
+| **Problema resuelto** | Los principios I y XII y las exclusiones limitaban el sistema a Festival Wachín y excluían múltiples eventos. La v1.1.0 define la plataforma multi-evento con un evento activo inicial y sin promociones en el MVP. |
+| **Evidencia** | `.specify/memory/constitution.md` v1.1.0 y `constitution-amendment-proposal.md` (estado APROBADA Y APLICADA). |
+| **Alcance** | La enmienda rige **solo en esta copia**. El proyecto original conserva su constitución v1.0.0. |
+| **No implica** | No aprueba decisiones comerciales ni técnicas: B-02, B-03 y B-05..B-08 y D-01..D-04, D-06..D-09 y D-14..D-19 siguen abiertas (B-04 y D-11 se aprobaron después, el 2026-11-06). |
+| **Bloquea** | Ya no bloquea **G-IMPL**. |
+
+### B-02 — Rotación de credenciales y decisión sobre la historia de Git
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Abierto. Ninguna operación ejecutada.** |
+| **Responsable** | Propietario + infraestructura/seguridad. |
+| **Exposición registrada (sin valores)** | `backend/src/config.py` (valores por defecto de credenciales de Mercado Pago y del scanner); `.env.example` (credenciales de Mercado Pago, scanner y SMTP); `docker-compose.yml` (valores por defecto en la interpolación de `POSTGRES_PASSWORD`, `SCANNER_SECRET` y la cadena `DATABASE_URL`); historia de Git (los archivos anteriores figuran en commits previos). |
+| **Operaciones requeridas** | (1) Rotar en los proveedores toda credencial expuesta, asumiendo compromiso. (2) Reemplazar valores por placeholders en `.env.example`, eliminar defaults utilizables de `config.py` y de `docker-compose.yml` (T018). (3) **Decisión del propietario**: purgar o no la historia de Git. (4) Verificar arranque seguro sin credenciales (FR-124). |
+| **Criterio único de cierre** | Rotación realizada e informada sin valores; árbol de trabajo sin credenciales reales; **y** la decisión sobre la historia registrada aquí: si se decide purgar, búsqueda en la historia sin coincidencias; si se decide no purgar, constancia de que todas las credenciales que aparecen en la historia fueron rotadas y quedaron inválidas. |
+| **Bloquea** | Despliegue en cualquier entorno compartido, **G-OPS**, **G-VENTA**. |
+
+### Decisiones del propietario — seguimiento (sin identificador de bloqueante)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Abierto.** |
+| **Problema** | Las decisiones abiertas (D-01..D-04, D-06..D-09, D-14..D-19) no están cerradas. D-05 y D-12 quedaron fuera del MVP; D-10, D-11 y D-13 están resueltas. |
+| **Evidencia de cierre** | Cada decisión registrada con valor, fecha, responsable y evidencia. No se cierra en bloque: cada decisión desbloquea lo indicado en §6. |
+
+> Este seguimiento **no es un bloqueante con identificador**: cada decisión bloquea lo que §6 indica. El identificador B-03 corresponde únicamente a la verificación en PostgreSQL (T050..T059), como figura en §6.
+
+### B-03 — Verificación en PostgreSQL
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Abierto.** |
+| **Problema** | La documentación no puede probar en un PostgreSQL real las concurrencias, los CHECK y el tipo de `payments.status`; hoy los tests usan SQLite. |
+| **Responsable** | Propietario técnico (ejecuta `T050..T059` con base aislada). |
+| **Evidencia de cierre** | `T050..T059` ejecutadas con evidencia observada: contadores sin sobreventa bajo concurrencia, restricciones activas, tipo de `payments.status` alineado y una sola cabeza de migraciones. |
+| **Bloquea** | **G-VENTA** (no bloquea el desarrollo ni la apertura de G-IMPL). |
+
+### B-04 — Aprobación del cambio de semántica de capacidad (cerrado)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Cerrado por el propietario (2026-11-06).** |
+| **Decisión** | Se aprueba el modelo de capacidad de 002: `capacity` es el límite total de unidades; la disponibilidad es `capacity - reserved_quantity - sold_quantity`; aprobar un pago convierte la reserva en venta (`reserved -= q`, `sold += q`) y **nunca** libera capacidad. |
+| **Alcance** | Aprobación de negocio. Su verificación técnica en PostgreSQL sigue correspondiendo a B-03 (T050–T059). |
+| **Evidencia** | Aprobación del propietario del 2026-11-06; aplicada en `spec.md` §6.2 y `data-model.md` §4.2–§4.3. |
+| **Bloquea** | Ya no bloquea T014 ni T021. |
+
+### B-05 — Verificación del esquema inicial, tipo y backup
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Abierto.** No verificado en PostgreSQL. |
+| **Responsable** | Infraestructura/backend. |
+| **Problema** | `payments.status` difiere entre modelo (Enum `create_type=False`) y migración (`VARCHAR(20)`). |
+| **Evidencia de cierre** | T004 completado con evidencia. |
+| **Bloquea** | T011, T014, T091. |
+
+### B-06 — Autenticación administrativa
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Abierto.** La decisión D-11 ya está resuelta; resta el procedimiento de custodia y rotación (T006). |
+| **Responsable** | Propietario (decide la custodia) con ejecución técnica en T006. |
+| **Evidencia de cierre** | Mecanismo aprobado, custodia y rotación documentadas (T006). |
+| **Bloquea** | T023. |
+
+### B-07 — Cuenta de Mercado Pago y proveedor de email
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Abierto.** Depende de D-14, D-15. |
+| **Responsable** | Propietario (cuenta del proveedor y remitente de email). |
+| **Evidencia de cierre** | Cuenta confirmada, credenciales rotadas, remitente verificado (T005, T007). |
+| **Bloquea** | **G-OPS**, **G-VENTA**. |
+
+### B-08 — Política de pago tardío
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Abierto.** Relacionado con D-06 y D-18. |
+| **Responsable** | Propietario. |
+| **Problema** | Qué acción administrativa se permite cuando el proveedor aprueba un cobro cuya reserva ya fue liberada (`late_approved`). |
+| **Opciones** | (a) Devolución siempre; (b) emisión si hay capacidad al momento de la revisión, revalidada condicionalmente, si no devolución; (c) decisión caso por caso con motivo auditado. |
+| **Comportamiento seguro mientras pendiente** | FR-115: el pago queda `late_approved`, sin tickets, sin cambios de capacidad, con alerta y revisión. La acción `issue_tickets` de T048 responde `409 REVIEW_POLICY_PENDING`. El seguimiento de devoluciones se registra, pero la devolución la ejecuta el propietario fuera del sistema. |
+| **Bloquea** | Acción `issue_tickets` de T048; T058. |
+
+## 5. Puertas de bloqueo unificadas
+
+| Puerta | Condición | Habilita |
+|---|---|---|
+| **G-DOC** | Ninguna. | Trabajo documental. |
+| **G-PREP** | Revisión independiente de la documentación aprobada (T009). | T004, T005, T010. No implementa funcionalidad de `002`. |
+| **G-IMPL** | G-PREP + B-01 cerrado en esta copia (T001). | Tareas de implementación de las fases 1 a 8, cada una sujeta además a sus bloqueantes propios (§6). La Fase 8 (compradores y acompañantes) es parte del MVP por D-21 y D-22. |
+| **G-OPS** | G-IMPL + B-02, B-07 cerrados y D-14, D-15 decididas. | Operaciones con datos y credenciales reales. |
+| **G-VENTA** | G-OPS + D-01, D-02, D-03, D-04, D-11, D-18 decididas; D-16 y D-19 decididas o aceptadas explícitamente como pendientes por el propietario; B-03, B-04, B-05, B-06 cerrados; criterios de salida de `plan.md` verificados con evidencia; go/no-go del propietario (T095). | Publicar el evento y abrir la venta. |
+
+Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan nada). D-06 y B-08 solo para automatizar o para habilitar la emisión tardía (mientras estén pendientes se aplica el comportamiento seguro, que es compatible con la venta inicial). D-07, D-08, D-09 y D-17 no bloquean la venta, pero no se inventan. **D-10 y D-13 están resueltas.** **D-20 a D-23 están resueltas (2026-11-06) y no bloquean el MVP**: D-20 reduce alcance, D-21 y D-22 agregan requisitos obligatorios, D-23 excluye el registro manual de ingresos. **D-11 (2026-11-06) y B-04 (2026-11-06) están resueltas**: la autenticación administrativa ya no bloquea T023 y el modelo de capacidad ya no bloquea T014 ni T021. B-06 sigue abierto solo por el procedimiento de custodia y rotación (T006).
+
+### Habilitación de G-IMPL por decisión del propietario (2026-11-13)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **G-IMPL abierta por decisión explícita del propietario (2026-11-13).** |
+| **Decisión** | El propietario autoriza iniciar la implementación de las fases 1 a 8 aunque las quince rondas de ratificación independiente de T009 fueron no favorables. Los hallazgos documentales de esas rondas fueron corregidos (salvo R14-11 y R15-10, resueltos abajo). |
+| **R14-11** | Resuelta: la aprobación del propietario y esta orden explícita sustituyen la ratificación favorable como condición de G-PREP para esta copia. No se ejecutan más rondas como condición previa al desarrollo. |
+| **R15-10** | Resuelta en alcance: la validación de uso único (scanner, T060–T063) deja de ser condición de G-IMPL y queda como condición de **G-VENTA** hasta que el propietario decida una enmienda constitucional que autorice el orden de D-20. |
+| **No implica** | No cierra G-OPS ni G-VENTA, ni B-02, B-03, B-05, B-06, B-07, B-08, ni decide D-01..D-04, D-06..D-09, D-14..D-19. Los bloqueantes propios de cada tarea (§6) siguen vigentes; las tareas bloqueadas se implementan con el comportamiento seguro documentado y quedan marcadas como pendientes de la decisión. |
+| **Evidencia** | Instrucción del propietario en la sesión de desarrollo del 2026-11-13. |
+
+## 6. Matriz de decisiones, bloqueantes y tareas
+
+| ID | Tareas bloqueadas | Puerta afectada |
+|---|---|---|
+| D-01 Fecha | — | G-VENTA |
+| D-02 Capacidad | — | G-VENTA |
+| D-03 Precio | — | G-VENTA |
+| D-04 Horario | — | G-VENTA |
+| D-05 2x1 | — | Fuera del MVP |
+| D-06 Reembolsos/contracargos | T058; acciones de devolución de T048 | Solo para automatizar |
+| D-07 Ventana | — | — |
+| D-08 Lugar | — | — |
+| D-09 Contenido (incluye nombre comercial) | — | — |
+| D-10 Plataforma nueva / base nueva | — | **Resuelta** |
+| D-11 Auth admin | T023 (sujeta a B-06) | **Resuelta** (2026-11-06) |
+| D-12 Bonificadas en el máximo | — | Fuera del MVP |
+| D-13 Proyecto original intacto | — | **Resuelta** |
+| D-14 Cuenta MP | — | G-OPS, G-VENTA |
+| D-15 Email | T007 | G-OPS, G-VENTA |
+| D-16 Token de acceso | T044 | G-VENTA (decidida o aceptada) |
+| D-17 Límite por persona | T043 | — |
+| D-18 Medios de pago | Configuración productiva de T034 | G-VENTA |
+| D-19 Retención | — | G-VENTA (decidida o aceptada) |
+| D-20 Scanner postergado | T060..T063 (post-MVP) | **Resuelta** (no bloquea el MVP) |
+| D-21 Listado de compradores | T100, T101 | **Resuelta** (obligatoria en el MVP) |
+| D-22 Acompañantes opcionales | T102 | **Resuelta** (obligatoria en el MVP) |
+| D-23 Sin registro manual de ingresos | — | **Resuelta** |
+| B-01 | — (cerrado en esta copia) | G-IMPL desbloqueado |
+| B-02 | Despliegue compartido | G-OPS, G-VENTA |
+| B-03 | T050..T059 (verificación en PostgreSQL) | G-VENTA |
+| B-04 | — | **Cerrado** (2026-11-06; no bloquea T014/T021) |
+| B-05 | T011, T014, T091 | G-VENTA |
+| B-06 | T023 | G-VENTA |
+| B-07 | — | G-OPS, G-VENTA |
+| B-08 | Acción `issue_tickets` de T048; T058 | Solo para habilitar emisión tardía |

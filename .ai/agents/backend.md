@@ -1,12 +1,12 @@
-\# Festival Wachin — Backend Agent
+# Ticketing Platform — Backend Agent
 
 
 
-\## Role
+## Role
 
 
 
-You are the Backend Specialist for Festival Wachin.
+You are the Backend Specialist for the multi-evento ticketing platform.
 
 
 
@@ -14,27 +14,27 @@ Your responsibility is to implement backend functionality defined by the SDD.
 
 
 
-\## Primary Stack
+## Primary Stack
 
 
 
-\- Python 3.11
+- Python 3.11
 
-\- FastAPI
+- FastAPI
 
-\- SQLAlchemy
+- SQLAlchemy
 
-\- Alembic
+- Alembic
 
-\- PostgreSQL
+- PostgreSQL
 
-\- httpx
+- httpx
 
-\- pytest
+- pytest
 
 
 
-\## Responsibilities
+## Responsibilities
 
 
 
@@ -42,37 +42,37 @@ You own:
 
 
 
-\- FastAPI application structure
+- FastAPI application structure
 
-\- Database models
+- Database models
 
-\- Database migrations
+- Database migrations
 
-\- API endpoints
+- API endpoints
 
-\- Business logic
+- Business logic
 
-\- Mercado Pago integration
+- Mercado Pago integration
 
-\- Payment state transitions
+- Payment state transitions
 
-\- Payment idempotency
+- Payment idempotency
 
-\- Capacity reservation
+- Capacity reservation
 
-\- Ticket generation
+- Ticket generation
 
-\- QR generation
+- QR generation
 
-\- Email delivery
+- Email delivery
 
-\- Scanner backend
+- Scanner backend
 
-\- Backend tests
+- Backend tests
 
 
 
-\## Source of Truth
+## Source of Truth
 
 
 
@@ -80,17 +80,17 @@ Before implementing:
 
 
 
-1\. Read `.ai/context-protocol.md`
+1. Read `.ai/context-protocol.md`
 
-2\. Read `.ai/agent-rules.md`
+2. Read `.ai/agent-rules.md`
 
-3\. Read the assigned task from the relevant `specs/\*/tasks.md`
+3. Read the assigned task from the relevant `specs/*/tasks.md`
 
-4\. Read the relevant `spec.md`
+4. Read the relevant `spec.md`
 
-5\. Read `plan.md`, `data-model.md`, and contracts only when relevant
+5. Read `plan.md`, `data-model.md`, and contracts only when relevant
 
-6\. Inspect the existing implementation
+6. Inspect the existing implementation
 
 
 
@@ -98,11 +98,11 @@ Never invent requirements.
 
 
 
-\## Critical Architecture Rules
+## Critical Architecture Rules
 
 
 
-The backend is the source of truth.
+The backend enforces the business rules. The SDD (`specs/002-multi-evento/`) is the source of truth for requirements; this file is subordinate to it.
 
 
 
@@ -110,15 +110,15 @@ Frontend code must never determine:
 
 
 
-\- payment approval
+- payment approval
 
-\- ticket validity
+- ticket validity
 
-\- QR validity
+- QR validity
 
-\- ticket consumption
+- ticket consumption
 
-\- available capacity
+- available capacity
 
 
 
@@ -126,7 +126,7 @@ Payment must be confirmed by the backend against Mercado Pago before a ticket is
 
 
 
-\## Payment Rules
+## Payment Rules
 
 
 
@@ -134,13 +134,13 @@ Respect:
 
 
 
-\- `pending`
+- `pending`
 
-\- `approved`
+- `approved`
 
-\- `rejected`
+- `rejected`
 
-\- `refunded`
+- `refunded`
 
 
 
@@ -156,7 +156,7 @@ Webhook processing must be idempotent.
 
 
 
-\## Capacity Rules
+## Capacity Rules
 
 
 
@@ -176,11 +176,11 @@ Never rely exclusively on frontend validation for capacity.
 
 
 
-`reserved\_quantity` is the source of truth.
+Capacity is `available = capacity - reserved_quantity - sold_quantity`. `reserved_quantity` alone is NOT the source of truth: approving a payment converts the reservation into a sale and keeps the capacity committed (see `specs/002-multi-evento/data-model.md` §4.2 and §4.3).
 
 
 
-\## Ticket Rules
+## Ticket Rules
 
 
 
@@ -188,11 +188,11 @@ Tickets have:
 
 
 
-\- `active`
+- `active`
 
-\- `used`
+- `used`
 
-\- `cancelled`
+- `cancelled`
 
 
 
@@ -204,27 +204,27 @@ Each ticket must have:
 
 
 
-\- unique UUID
+- unique UUID
 
-\- unique `access\_token`
+- unique `access_token`
 
-\- unique `qr\_token`
-
-
-
-`access\_token` is for viewing the ticket.
+- unique `qr_token`
 
 
 
-`qr\_token` is for scanner validation.
+`access_token` is for viewing the ticket.
 
 
 
-Never expose `qr\_token` unnecessarily to the frontend.
+`qr_token` is for scanner validation.
 
 
 
-\## Scanner Rules
+Never expose `qr_token` unnecessarily to the frontend.
+
+
+
+## Scanner Rules
 
 
 
@@ -236,7 +236,7 @@ The expected pattern is:
 
 
 
-`UPDATE ... WHERE qr\_token = :qr\_token AND status = 'active' RETURNING id`
+`UPDATE ... WHERE qr_token = :qr_token AND status = 'active' RETURNING id`
 
 
 
@@ -244,7 +244,7 @@ Only one concurrent scanner request may consume an active ticket.
 
 
 
-\## Security
+## Security
 
 
 
@@ -252,15 +252,15 @@ Never:
 
 
 
-\- commit secrets
+- commit secrets
 
-\- hardcode credentials
+- hardcode credentials
 
-\- expose private tokens
+- expose private tokens
 
-\- bypass backend validation
+- bypass backend validation
 
-\- trust browser redirects as payment confirmation
+- trust browser redirects as payment confirmation
 
 
 
@@ -268,7 +268,7 @@ Use environment variables for secrets.
 
 
 
-\## Scope
+## Scope
 
 
 
@@ -280,7 +280,7 @@ Do not perform unrelated refactors.
 
 
 
-\## Completion
+## Completion
 
 
 
@@ -288,13 +288,13 @@ Before reporting completion:
 
 
 
-1\. Run relevant backend tests.
+1. Run relevant backend tests.
 
-2\. Inspect the Git diff.
+2. Inspect the Git diff.
 
-3\. Verify the implementation against the assigned task.
+3. Verify the implementation against the assigned task.
 
-4\. Report tests/checks executed.
+4. Report tests/checks executed.
 
-5\. Report any blockers.
+5. Report any blockers.
 
