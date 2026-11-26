@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .api import (
     admin_events,
     admin_payments,
+    admin_tickets,
     admin_session,
     health,
     payments,
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_session.router)
     app.include_router(admin_events.router)
     app.include_router(admin_payments.router)
+    app.include_router(admin_tickets.router)
     app.include_router(payments.router)
     app.include_router(webhooks.router)
     app.include_router(tickets.router)

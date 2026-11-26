@@ -325,10 +325,10 @@ Lee el **estado local**. No consulta al proveedor ni aprueba nada.
 | `sending` con lease vencido | Se reencola (`pending`) y se audita |
 | `failed`, `failed_permanent` | Se reencola, se audita, `resent_count += 1` |
 | `sent` sin `force: true` | `409 EMAIL_ALREADY_SENT` |
-| `sent` con `force: true` | Se reencola y se audita |
+| `sent` con `force: true` | Se reencola, se audita, `resent_count += 1` |
 | Pago sin tickets | `409 PAYMENT_STATE_CONFLICT` |
 
-- No emite tickets ni crea filas nuevas de outbox (reutiliza la fila `(payment_id, template)`).
+- No emite tickets ni crea filas nuevas de outbox (reutiliza la fila `(payment_id, template)`). Al reencolar reinicia `attempts`, el backoff y el último error (un `failed_permanent` vuelve a tener todos sus intentos) y registra `payment_events` con `reason = 'EMAIL_RESENT: <motivo>'`, `source = 'admin'` y actor.
 - Anotar (`annotate`) y registrar una devolución solicitada (`mark_refund_requested`) se persisten como filas de `payment_events` con actor y motivo.
 - El destinatario se toma del pago, no del request.
 - La respuesta nunca revela el destinatario ni el contenido del mensaje.
@@ -358,10 +358,13 @@ Resolución administrativa de revisiones (`data-model.md` §4.8).
 | `close_review` | Primero la rama idempotente: ya cerrada (`review_required = false` y `review_resolution` no nula) → `200 {"changed": false}`; emitida (`ISSUED`) → `409 PAYMENT_STATE_CONFLICT`. Si no: `review_required = true` y sin `DUPLICATE_CHARGE` pendiente | `200`; cierra con motivo, limpia `review_required` y fija `review_resolved_at`/`review_resolution`. Si el cobro duplicado sigue sin resolver (no hay `DUPLICATE_CHARGE_RESOLVED` posterior al `DUPLICATE_CHARGE`) → `409 DUPLICATE_CHARGE_UNRESOLVED`. |
 
 - `annotate` **no** es idempotente por estado: cada llamada agrega una nota; no responde `changed: false`. Repetir `close_review` o `mark_refund_requested` ya aplicados responde `200` con `changed: false`.
+- `reason` es obligatorio en todas las acciones (`400 MISSING_REASON`); una acción desconocida responde `400 BAD_REQUEST`. Registro en `payment_events` (`source = 'admin'`, actor): `NOTE: <motivo>`, `REVIEW_CLOSED: <motivo>`, y para `mark_refund_requested` una fila `REFUND_REQUESTED` (código exacto que el procesador empareja con `REFUND_DETECTED`) más una fila `NOTE: <motivo>`.
+- Hasta que exista `occurrence_status` (T110) todo evento se considera `scheduled`: `mark_refund_requested` sobre un pago con tickets responde `409 PAYMENT_STATE_CONFLICT`.
+- **Respuesta `200`**: `{"payment_id", "action", "changed", "status", "review_required", "review_reason", "review_resolution", "review_resolved_at"}`.
 
 ### 3.6 `GET /v1/admin/payments?review_required=true`
 
-Lista paginada de pagos en revisión: `payment_id`, `event_slug`, `status`, `provider_status`, `review_reason`, `review_flags`, `review_resolution` (si ya se cerró), `review_opened_at`, `review_resolved_at`, `quantity`, `amount`, `refunded_amount`, `refunded_at`, `charged_back_at`. Sin email, nombre ni tokens.
+Lista paginada (`limit` 1..100, `offset`; respuesta `{items, total, limit, offset}`) de pagos filtrados por `review_required` (sin el parámetro, todos), ordenada por `review_opened_at`: `payment_id`, `event_slug`, `status`, `provider_status`, `review_reason`, `review_flags`, `review_resolution` (si ya se cerró), `review_opened_at`, `review_resolved_at`, `quantity`, `amount`, `refunded_amount`, `refunded_at`, `charged_back_at`. Sin email, nombre ni tokens.
 
 `review_flags` es un array de objetos con `code` obligatorio y claves adicionales opcionales según el motivo: `[{"code": "AMOUNT_MISMATCH"}, {"code": "UNMAPPED_TRANSITION", "from": "approved", "to": "in_process"}]` (`data-model.md` §3.3).
 
@@ -381,10 +384,11 @@ Corrección administrativa (FR-021, `data-model.md` §4.5).
 }
 ```
 
-- Cada ticket debe pertenecer al pago y no estar `cancelled` (si ya lo está, se ignora sin error).
+- Cada ticket debe pertenecer al pago (si no, `400 BAD_REQUEST` sin cambios) y no estar `cancelled` (si ya lo está, se ignora sin error). Entre 1 y 20 tickets, sin repetidos.
 - `release_capacity` es obligatorio por ticket: no hay valor por defecto (la decisión es humana).
 - Una sola transacción: estado, `capacity_released`, `sold_quantity` y auditoría.
-- Respuesta `200` con los tickets cancelados, las unidades liberadas, `cancelled_at` y `cancellation_reason`.
+- Respuesta `200`: `{"payment_id", "cancelled": [{"ticket_id", "ticket_sequence", "capacity_released"}], "released_units", "cancelled_at", "cancellation_reason"}`; si no se canceló nada, `cancelled: []` y `cancelled_at: null`.
+- Se audita en `event_audit_log` con `action = 'tickets.cancel'`, actor y motivo, sin tokens. Un incidente de contadores revierte todo y responde `500 INTERNAL_ERROR`.
 
 ---
 
