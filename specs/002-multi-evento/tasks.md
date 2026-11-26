@@ -1,12 +1,12 @@
 # Tasks: Plataforma de Ticketing Multi-Evento
 
-**Estado**: Lista propuesta (actualización multi-evento, 2026-10-30; revisión T009 2026-11-08). **No ejecutar.** Ninguna tarea está completada.
+**Estado**: Lista propuesta (actualización multi-evento, 2026-10-30; revisión T009 2026-11-08; decisiones D-06, D-16, D-17, D-18 y B-08 incorporadas 2026-11-26). El avance de implementación se registra en `odd/tasks/multi-evento-mvp.md`; aquí solo se marca `[x]` con evidencia verificable.
 **Criterios de bloqueo**: únicamente los de `decisions.md` §5 (puertas G-DOC, G-PREP, G-IMPL, G-OPS, G-VENTA) y los bloqueantes propios de cada tarea (`decisions.md` §6). Este documento no define bloqueos adicionales.
 **Fuente**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/contracts.md`, `quickstart.md`, `decisions.md`, `operations.md`.
 
 ## Formato
 
-- `[ ]` pendiente; `[x]` completada con evidencia verificable (ninguna lo está).
+- `[ ]` pendiente; `[x]` completada con evidencia verificable.
 - `[P]` paralelizable dentro de la fase si no comparte archivos.
 - `[US1]`…`[US6]` historia de usuario.
 - `[HUMANO]` decisión u operación del propietario; no es código ni puede ejecutarla un agente.
@@ -27,7 +27,7 @@
   - Aceptación: criterio único de cierre de B-02 (`decisions.md`). Informe sin valores.
   - El reemplazo de valores en archivos del repositorio es T018 (código); T002 no lo cierra por sí solo.
 
-- [ ] **T003 [HUMANO] Registro de decisiones abiertas (D-01..D-04, D-06..D-09, D-14..D-19).** Cada decisión se registra por separado en `decisions.md` con valor, fecha, responsable y evidencia, cuando el propietario la tome. D-11 y B-04 ya fueron registradas (2026-11-06).
+- [ ] **T003 [HUMANO] Registro de decisiones abiertas (D-01..D-04, D-07..D-09, D-14, D-15, D-19 y pendientes P-01..P-07).** Cada decisión se registra por separado en `decisions.md` con valor, fecha, responsable y evidencia, cuando el propietario la tome. D-11 y B-04 ya fueron registradas (2026-11-06); D-06, D-16, D-17, D-18 y B-08 (2026-11-26).
   - Puerta: G-DOC. Depende de: —.
   - Aceptación: cada decisión registrada por separado con valor, fecha, responsable y evidencia; ninguna se marca aprobada sin instrucción del propietario.
   - No es un bloqueo en bloque: cada decisión desbloquea solo lo indicado en `decisions.md` §6.
@@ -49,9 +49,9 @@
   - Puerta: G-DOC. Depende de: —.
   - Aceptación: D-15 registrada; buzón de pruebas funcional; remitente verificado para producción.
 
-- [ ] **T008 [HUMANO] Política de pago tardío (B-08).** El propietario decide la acción permitida sobre pagos `late_approved` (opciones en `decisions.md` B-08).
+- [x] **T008 [HUMANO] Política de pago tardío (B-08).** El propietario decide la acción permitida sobre pagos `late_approved` (opciones en `decisions.md` B-08).
   - Puerta: G-DOC. Depende de: —.
-  - Aceptación: B-08 registrado. Mientras no se decida, rige FR-115 y la acción `issue_tickets` responde `409 REVIEW_POLICY_PENDING`.
+  - Aceptación: B-08 registrado. **Evidencia**: `decisions.md` B-08, registrada el 2026-11-26 por instrucción del propietario. Consecuencia: rige FR-115, nunca hay emisión tardía y la acción `issue_tickets` responde siempre `409 PAYMENT_STATE_CONFLICT`.
 
 - [ ] **T009 Revisión independiente de la documentación.** Un revisor distinto del autor audita `specs/002-multi-evento/` y verifica la consistencia con la constitución v1.1.0.
   - Puerta: G-DOC. Depende de: —.
@@ -190,7 +190,7 @@
 
 - [ ] **T041 [US5] Reconciliación administrativa.** `contracts.md` §3.3; cualquier estado; reutiliza T039.
   - Puerta: G-IMPL. Depende de: T023, T025, T039.
-  - Aceptación: un pago con webhook perdido se aprueba solo si el proveedor y el snapshot coinciden; un `expired` aprobado pasa a `late_approved`; dos ejecuciones no duplican.
+  - Aceptación: un pago con webhook perdido se aprueba solo si el proveedor y el snapshot coinciden; un `expired` aprobado pasa a `late_approved` sin tickets ni capacidad (B-08: la reconciliación nunca aprueba normalmente una compra vencida); dos ejecuciones no duplican.
 
 - [ ] **T042 [US1] Reenvío controlado de email.** `contracts.md` §3.4.
   - Puerta: G-IMPL. Depende de: T023, T025, T038.
@@ -206,20 +206,20 @@
   - Aceptación: `pending`, `processing`, `approved`, `rejected` (solo pago legado), `expired`, `error`, `under_review` y `refunded` con los mensajes y el orden de precedencia `under_review` → `error` → resto de `contracts.md` §3.2; `error` se muestra con un `webhook_events` fallido del pago y reintento; el caso `rejected` se prueba con un pago legado sembrado como fixture de prueba (nunca alcanzable por el flujo nuevo); la pantalla nunca asume aprobación ni promete entradas.
 
 - [ ] **T048 [US5] Resolución de revisiones.** `contracts.md` §3.5–§3.6.
-  - Puerta: G-IMPL. Depende de: T023, T025, T039. **Alcance MVP no condicionado**: listado de revisiones (`GET /v1/admin/payments?review_required=true`), `annotate` y `close_review`. **Alcance condicionado**: `issue_tickets` y `mark_refund_requested` sobre pagos con tickets quedan bloqueadas por B-08 y D-06 respectivamente; el alcance MVP no queda bloqueado por ellas.
-  - Aceptación: acciones bloqueadas por decisión pendiente responden `409 REVIEW_POLICY_PENDING`; `issue_tickets` (cuando se habilite) exige `review_required = true`, rechaza `DUPLICATE_CHARGE` con `409 DUPLICATE_CHARGE_UNRESOLVED` y `*_MISMATCH` con `422 PAYMENT_VERIFICATION_FAILED` (sin emitir), revalida capacidad condicionalmente (`409 CAPACITY_EXCEEDED` sin emitir) y cierra la revisión; `mark_refund_requested` exige `late_approved` o post-aprobación, inserta `REFUND_REQUESTED` y repetirlo sin `REFUND_DETECTED` posterior responde `200` con `changed: false`; `close_review` responde `409 DUPLICATE_CHARGE_UNRESOLVED` hasta que exista `DUPLICATE_CHARGE_RESOLVED` posterior al `DUPLICATE_CHARGE`; repetir una acción ya aplicada responde `200` con `changed: false` (la rama idempotente se evalúa antes de la precondición); una revisión cerrada sin emisión responde `409 PAYMENT_STATE_CONFLICT`; `annotate` agrega una nota por llamada; prueba concurrente de dos `issue_tickets` que no duplica `sold_quantity`.
+  - Puerta: G-IMPL. Depende de: T023, T025, T039; `mark_refund_requested` sobre pagos con tickets depende además de T110 (`occurrence_status`). Alcance: listado de revisiones (`GET /v1/admin/payments?review_required=true`), `annotate`, `close_review`, `mark_refund_requested` (habilitada por D-06) e `issue_tickets` **no habilitada** (B-08).
+  - Aceptación: `issue_tickets` responde siempre `409 PAYMENT_STATE_CONFLICT` sin emitir ni modificar capacidad (B-08); ninguna acción responde `409 REVIEW_POLICY_PENDING`; `mark_refund_requested` exige `late_approved`, o post-aprobación con `occurrence_status IN ('suspended','postponed')` y sin tickets `used` (si no, `409 PAYMENT_STATE_CONFLICT`), inserta `REFUND_REQUESTED` sin cancelar tickets ni liberar capacidad (D-06) y repetirlo sin `REFUND_DETECTED` posterior responde `200` con `changed: false`; `close_review` responde `409 DUPLICATE_CHARGE_UNRESOLVED` hasta que exista `DUPLICATE_CHARGE_RESOLVED` posterior al `DUPLICATE_CHARGE`; repetir una acción ya aplicada responde `200` con `changed: false` (la rama idempotente se evalúa antes de la precondición); una revisión cerrada sin emisión responde `409 PAYMENT_STATE_CONFLICT`; `annotate` agrega una nota por llamada.
 
 - [ ] **T049 [US5] Barrido de reconciliación.** Comando idempotente (FR-119) que reutiliza la lógica de T041.
   - Puerta: G-IMPL. Depende de: T035, T041.
-  - Aceptación: recupera notificaciones `error` y pagos `pending`/`in_process`/`expired` dentro de la ventana; ejecutado dos veces, mismo resultado.
+  - Aceptación: recupera notificaciones `error` y pagos `pending`/`in_process`/`expired` dentro de la ventana; un `expired` aprobado queda `late_approved` (B-08); ejecutado dos veces, mismo resultado.
 
-- [ ] **T043 [US5] Límite por persona.** Si D-17 lo exige, implementar el mecanismo aprobado; si no, documentar que solo existe el límite por compra.
-  - Puerta: G-IMPL. Bloqueada por: D-17. Depende de: T033.
-  - Aceptación: si D-17 exige límite por persona, el mecanismo aprobado se aplica y se prueba; si no, la documentación de la compra declara que solo existe límite por compra.
+- [ ] **T043 [US5] Límite por persona.** D-17 resuelta (2026-11-26): no hay límite acumulado por comprador ni por correo ni verificación de identidad. Solo se documenta que existe el límite de 5 por compra.
+  - Puerta: G-IMPL. Depende de: T033.
+  - Aceptación: la documentación de la compra declara que solo existe límite por compra (`max_tickets_per_purchase = 5`); no se agrega ningún mecanismo por persona.
 
-- [ ] **T044 [US5] Token de acceso.** Implementar lo que D-16 decida (expiración, revocación o aceptación documentada del riesgo).
-  - Puerta: G-IMPL. Bloqueada por: D-16. Depende de: T045.
-  - Aceptación: comportamiento coincide con D-16; la UI no promete controles inexistentes.
+- [ ] **T044 [US5] Token de acceso.** Implementar D-16 (resuelta 2026-11-26): sin vencimiento por tiempo mientras el evento esté vigente; sobrevive a una postergación hasta la nueva fecha; deja de permitir el acceso pasada la fecha definitiva y cuando la entrada fue cancelada por devolución confirmada.
+  - Puerta: G-IMPL. Bloqueada por: P-04 (instante exacto de corte), solo para el corte por fecha. Depende de: T045.
+  - Aceptación: comportamiento coincide con D-16; el corte por fecha se implementa cuando P-04 esté decidido; la UI no promete controles inexistentes.
 
 - [ ] **T047 [US1] Pruebas de integración de compra.** Flujo compra → webhook → tickets → outbox, sin concurrencia.
   - Puerta: G-IMPL. Depende de: T010, T034, T040, T045, T046.
@@ -243,7 +243,7 @@
 
 - [ ] **T053 [US5] Matriz de estados del proveedor.** Una prueba por estado de `data-model.md` §3.3.1–§3.3.2, incluidos parcial, mediación, contracargo, desconocido, regresión y cobro duplicado.
   - Puerta: G-IMPL. Depende de: T010, T039.
-  - Aceptación: SC-007, SC-021; incluye `late_approved` con devolución parcial, mediación y contracargo, la secuencia `late_approved` → segundo cobro `DUPLICATE_CHARGE` → `issue_tickets` bloqueado, y la fila de par no listado (`UNMAPPED_TRANSITION`).
+  - Aceptación: SC-007, SC-021; incluye `late_approved` con devolución parcial, mediación y contracargo, la secuencia `late_approved` → segundo cobro `DUPLICATE_CHARGE` → `issue_tickets` con `409 PAYMENT_STATE_CONFLICT`, y la fila de par no listado (`UNMAPPED_TRANSITION`).
 
 - [ ] **T054 [US5] Rate limiting.** `contracts.md` §1.6.
   - Puerta: G-IMPL. Depende de: T018.
@@ -262,9 +262,9 @@
   - Puerta: G-IMPL. Depende de: T039, T049.
   - Aceptación: un `late_approved`, un importe inconsistente y una diferencia de conciliación generan alerta correlacionable sin secretos.
 
-- [ ] **T058 [US5] Automatización de reembolsos y contracargos.** Implementar la política que D-06 apruebe.
-  - Puerta: G-IMPL. Bloqueada por: D-06, B-08. Depende de: T053, T064.
-  - Aceptación: comportamiento de la opción aprobada; invariante 14 se mantiene.
+- [ ] **T058 [US5] Efectos de la devolución confirmada y registro de contracargos.** Implementar D-06 y B-08 (resueltas 2026-11-26): una devolución **confirmada** por Mercado Pago cancela las entradas `active` de la compra, invalida su QR y libera su capacidad una sola vez; una devolución no confirmada, una mediación o un contracargo solo registran y alertan.
+  - Puerta: G-IMPL. Bloqueada por: P-01 (devolución parcial) y P-06 (compra con entradas ya usadas), solo para esos casos. Depende de: T053, T064, T110.
+  - Aceptación: `data-model.md` §4.5; una confirmación repetida no libera dos veces; un `late_approved` devuelto no toca capacidad; nunca hay devolución masiva ni automática; invariante 14 se mantiene.
 
 - [ ] **T059 [US5] Pruebas del outbox.** Fallo de SMTP, error permanente, lease vencido, reenvío.
   - Puerta: G-IMPL. Depende de: T010, T038, T042.
@@ -340,7 +340,7 @@
 ## Fase 7 — Validación final
 
 - [ ] **T090 [P] Suite backend completa (fases 1–3, 6 y 8, más corrección de entradas).** `pytest backend/tests -q` con PostgreSQL. La UI del panel se valida en T109.
-  - Puerta: G-IMPL. Depende de: T027, T047, **T048 (alcance MVP: listado, `annotate`, `close_review`)**, T050, T051, T052, T053, T057, T059, T064, T080, T081, T082, T083, T084, T085, T086, T100, T101, T102, T103. (T060–T063 son post-MVP por D-20; las acciones `issue_tickets` y `mark_refund_requested` con tickets, y su UI en T107, quedan fuera de la suite hasta que B-08 y D-06 se cierren.)
+  - Puerta: G-IMPL. Depende de: T027, T047, **T048 (alcance MVP: listado, `annotate`, `close_review`)**, T050, T051, T052, T053, T057, T059, T064, T080, T081, T082, T083, T084, T085, T086, T100, T101, T102, T103. (T060–T063 son post-MVP por D-20; `issue_tickets` no está habilitada por B-08 y la suite verifica su `409 PAYMENT_STATE_CONFLICT`.)
   - Aceptación: todo verde; sin warnings críticos.
 
 - [ ] **T091 [P] Ensayo del esquema inicial.** `quickstart.md` §3 sobre base descartable.
@@ -360,7 +360,7 @@
   - Aceptación: un operador puede publicar, abrir venta y resolver revisiones sin tocar código. La validación en puerta es post-MVP (D-20).
 
 - [ ] **T095 [HUMANO] Go/no-go.** Revisión independiente final y decisión del propietario.
-  - Puerta: G-VENTA. Depende de: T001, T002, T003, T009, **T048 (alcance MVP: listado, `annotate`, `close_review`)**, T057, T090, T091, T092, T093, T094, T080, T081, T082, T083, T084, T085, T086, T100, T101, T102, T103, T104, T105, T106, **T107 (alcance MVP: listado, `annotate`, `close_review`, reenvío)**, T109. (T108 no bloquea la apertura de venta: depende de la automatización. De T107 solo quedan fuera las acciones condicionadas `issue_tickets`/`mark_refund_requested` hasta B-08 y D-06.)
+  - Puerta: G-VENTA. Depende de: T001, T002, T003, T009, **T048 (alcance MVP: listado, `annotate`, `close_review`)**, T057, T090, T091, T092, T093, T094, T080, T081, T082, T083, T084, T085, T086, T100, T101, T102, T103, T104, T105, T106, **T107 (alcance MVP: listado, `annotate`, `close_review`, reenvío)**, T109. (T108 no bloquea la apertura de venta. `issue_tickets` no está habilitada por B-08.)
   - Aceptación: condiciones de G-VENTA (`decisions.md` §5) verificadas con evidencia; criterios de salida de `plan.md` y `quickstart.md` §6; decisión registrada.
 
 ---
@@ -400,18 +400,26 @@
   - Aceptación: muestra vendidas, disponibles (`capacity - reserved - sold`), reservas y `used_quantity` (0 en el MVP, D-23); el ajuste de capacidad exige motivo y `If-Match`, y una capacidad menor que `reserved + sold` responde `409 CAPACITY_BELOW_COMMITTED` (también ante la violación concurrente de la restricción); un rechazo no altera la UI ni deja estado optimista.
 
 - [ ] **T107 [US4] Revisiones y reenvío de email (UI).** `contracts.md` §3.4–§3.6.
-  - Puerta: G-IMPL. **Alcance condicionado**: B-08 para `issue_tickets`; D-06 para `mark_refund_requested` con tickets. El alcance MVP (listado, `annotate`, `close_review` y reenvío) no queda bloqueado. Depende de: T048 (alcance MVP: listado, `annotate`, `close_review`), T104.
+  - Puerta: G-IMPL. Depende de: T048, T104.
   - Archivos: `frontend/src/pages/admin/payments/reviews.tsx`, `frontend/src/pages/admin/payments/[id]/resend.tsx`.
-  - Aceptación: lista de revisiones con `review_reason`, `review_flags` y `review_opened_at`; `annotate` y `close_review` con motivo; acciones bloqueadas muestran `409 REVIEW_POLICY_PENDING`; reenvío con motivo, `EMAIL_IN_PROGRESS` y `409 EMAIL_ALREADY_SENT` visibles, nunca muestra el destinatario. Pruebas propias en Vitest, ejecutadas en T109. **Alcance MVP no condicionado**: listado, `annotate`, `close_review` y reenvío de email; integra la apertura de venta. Las acciones `issue_tickets` y `mark_refund_requested` en la UI quedan condicionadas por B-08 y D-06.
+  - Aceptación: lista de revisiones con `review_reason`, `review_flags` y `review_opened_at`; `annotate`, `close_review` y `mark_refund_requested` con motivo; la UI no ofrece `issue_tickets` (B-08); reenvío con motivo, `EMAIL_IN_PROGRESS` y `409 EMAIL_ALREADY_SENT` visibles, nunca muestra el destinatario. Pruebas propias en Vitest, ejecutadas en T109. **Alcance MVP no condicionado**: listado, `annotate`, `close_review` y reenvío de email; integra la apertura de venta.
 
 - [ ] **T108 [US4] Auditoría y conciliación (UI).** `contracts.md` §7.7 y `data-model.md` §7.
-  - Puerta: G-IMPL. Depende de: T024, T049, T057, T109. (La automatización de T058 llega con D-06/B-08 y no es requisito de esta pantalla.)
+  - Puerta: G-IMPL. Depende de: T024, T049, T057, T109. (T058 no es requisito de esta pantalla.)
   - Archivos: `frontend/src/pages/admin/audit.tsx`, `frontend/src/pages/admin/reconciliation.tsx`.
   - Aceptación: auditoría filtrable por evento y fecha con actor y motivo; conciliación manual con resultado y `consistent` (respuesta de `contracts.md` §7.8); sin edición ni borrado; pruebas propias en Vitest, ejecutadas con el runner instalado por T109 (T108 no forma parte de la suite de T109). No bloquea la apertura de venta.
 
 - [ ] **T109 [P] Runner de pruebas del frontend y suite del panel.** Instalar y configurar Vitest (o el runner aprobado) con script `test` en `frontend/package.json`, y cubrir los flujos de T104–T107.
   - Puerta: G-IMPL. Depende de: T030, T031, T032, T046, T101, T104, T105, T106, T107. (T108 queda fuera de esta suite y se prueba en su propia tarea: así G-VENTA no queda encadenada a la automatización.)
-  - Aceptación: `npm test` existe y corre en CI local; login, configuración, venta y capacidad cubiertos; T107 alcance MVP cubierto (listado, `annotate`, `close_review`, reenvío) y las acciones `issue_tickets`/`mark_refund_requested` excluidas hasta B-08/D-06; sin PII en consola; sin llamadas reales al proveedor.
+  - Aceptación: `npm test` existe y corre en CI local; login, configuración, venta y capacidad cubiertos; T107 cubierto (listado, `annotate`, `close_review`, `mark_refund_requested`, reenvío; sin `issue_tickets` por B-08); sin PII en consola; sin llamadas reales al proveedor.
+
+- [ ] **T110 [US5] Estado de realización del evento (backend).** FR-131; `data-model.md` §3.1 (`occurrence_status`); `contracts.md` §7.11; D-06.
+  - Puerta: G-IMPL. Bloqueada por: P-05 (postergar sin fecha nueva), solo para ese caso. Depende de: T014, T023, T025.
+  - Aceptación: columna `occurrence_status` con `ck_events_occurrence_status_valid` y default `scheduled` en una migración nueva; endpoint §7.11 con `If-Match`, `reason` y auditoría `event.occurrence`; repetir el mismo valor responde `changed: false`; no cancela tickets, no inicia devoluciones ni libera capacidad.
+
+- [ ] **T111 [US4] Estado de realización del evento (UI).** Marca manual de suspendido/postergado en el panel.
+  - Puerta: G-IMPL. Depende de: T104, T110.
+  - Aceptación: exige motivo; muestra `409 VERSION_CONFLICT`; no promete devoluciones automáticas. Pruebas en Vitest con el runner de T109.
 
 ## Matriz de trazabilidad
 
@@ -435,6 +443,7 @@
 | US4 — panel administrativo (T104–T109) | T104, T105, T106, T107, T108, T109 |
 | FR-121..FR-126 | T018, T024, T026, T038, T060, T061, T086 |
 | FR-127..FR-130 | T100, T101, T102, T103 |
+| FR-131 | T110, T111 |
 
 > Las filas que incluyen T060–T063 corresponden a requisitos del scanner, **post-MVP** por D-20: no bloquean G-IMPL, T090 ni T095. La mención a T062/T063 en FR-062..FR-072 solo cubre las partes de escaneo; la emisión y la vista del ticket (FR-062..FR-068) son MVP con T037/T045.
 

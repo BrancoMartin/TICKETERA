@@ -1,6 +1,6 @@
 # Implementation Plan: Plataforma de Ticketing Multi-Evento
 
-**Branch**: `002-multi-evento` | **Date**: 2026-10-30 (actualización multi-evento; segunda corrección 2026-10-27; revisión T009 2026-11-08) | **Spec**: `specs/002-multi-evento/spec.md`
+**Branch**: `002-multi-evento` | **Date**: 2026-10-30 (actualización multi-evento; segunda corrección 2026-10-27; revisión T009 2026-11-08; decisiones D-06, D-16, D-17, D-18 y B-08 incorporadas 2026-11-26) | **Spec**: `specs/002-multi-evento/spec.md`
 **Estado**: Plan propuesto para revisión. **No aprobado. No autoriza implementación.**
 **Criterios de bloqueo**: `decisions.md` §5 (única fuente).
 
@@ -131,7 +131,7 @@ Recuperación: reconciliación manual y barrido aplican el mismo procesador.
 ### Estados
 
 - **Payment**: tabla completa en `data-model.md` §3.3.2 (`pending`, `in_process`, `approved`, `expired`, `rejected` histórico, `late_approved`, `partially_refunded`, `refunded`, `in_mediation`, `charged_back`). `review_required` es ortogonal y nunca habilita emisión.
-- **Ticket**: `active → used`; `active|used → cancelled` solo por corrección administrativa auditada o política aprobada de D-06; nunca vuelve a `active`.
+- **Ticket**: `active → used`; `active → cancelled` por devolución **confirmada** por Mercado Pago (D-06: invalida el QR y libera el cupo una sola vez); `active|used → cancelled` por corrección administrativa auditada; nunca vuelve a `active`.
 - **Event `sales_status`**: `draft → scheduled → on_sale ⇄ paused → closed`; `cancelled` terminal. "Agotado" es derivado (`available = 0`), no un estado: si se libera capacidad, la venta continúa. `validation_enabled` es independiente.
 
 ### Evolución del modelo de datos
@@ -177,7 +177,7 @@ Las puertas están en `decisions.md` §5; las dependencias en `tasks.md`.
 12. Esquema inicial probado en PostgreSQL aislado; tipo de `payments.status` alineado; una cabeza (SC-018, B-05).
 13. `operations.md` completo con procedimientos verificados.
 14. Condiciones de G-VENTA (`decisions.md` §5).
-15. Alcance MVP de D-21/D-22 verificado end-to-end: listado de compradores con búsqueda `q`, panel de revisión con listado, `annotate`, `close_review` y reenvío de email (T107 alcance MVP), revelado auditado de datos personales y captura de acompañantes (aceptaciones de T100, T101, T102, T107 alcance MVP y T109).
+15. Alcance MVP de D-21/D-22 verificado end-to-end: listado de compradores con búsqueda `q`, panel de revisión con listado, `annotate`, `close_review`, `mark_refund_requested` y reenvío de email (T107), revelado auditado de datos personales y captura de acompañantes (aceptaciones de T100, T101, T102, T107 alcance MVP y T109).
 
 El scanner (SC-009, SC-010, SC-024) es post-MVP por D-20 y no integra estos criterios de salida.
 
@@ -185,11 +185,13 @@ El scanner (SC-009, SC-010, SC-024) es post-MVP por D-20 y no integra estos crit
 
 - **Reconciliación** (`contracts.md` §3.3): cualquier estado; mismo algoritmo que el webhook; idempotente; auditada.
 - **Barrido** (FR-119): comando idempotente para notificaciones en `error` y compras recientes no resueltas.
-- **Revisiones** (`contracts.md` §3.5): acciones auditadas; `issue_tickets` bloqueada por B-08; acciones de devolución sobre pagos con tickets bloqueadas por D-06.
+- **Revisiones** (`contracts.md` §3.5): acciones auditadas; `issue_tickets` **no habilitada** (B-08: nunca hay emisión tardía; responde `409 PAYMENT_STATE_CONFLICT`); `mark_refund_requested` habilitada por D-06 para `late_approved` o para pagos con tickets no usados de un evento suspendido o postergado. Solo se devuelve a quien reclama; nunca hay devolución masiva ni automática.
+- **Estado de realización** (`contracts.md` §7.11, FR-131, T110): marca manual de `suspended`/`postponed`, independiente de `sales_status`; no cancela tickets ni libera capacidad.
+- **Devolución confirmada** (D-06, T058): solo la confirmación de Mercado Pago cancela la entrada y libera el cupo; contracargos y disputas se gestionan manualmente (registro y alerta).
 - **Corrección de entradas** (`contracts.md` §3.7): decisión explícita de liberar capacidad por entrada.
 - **Administración**: panel del propietario con credencial única, distinta de la del scanner (D-11, resuelta): contraseña con hash Argon2id (o bcrypt ≥ 12) en el entorno, cookie de sesión `HttpOnly`/`Secure`/`SameSite=Strict`, renovación al autenticar y auditoría de cada cambio. La implementación queda sujeta al cierre de B-06 (T006).
 - **Límite por compra**: `max_tickets_per_purchase` validado en backend. No hay bonificadas (D-12 fuera del MVP). El límite por persona no existe (D-17).
-- **Token de acceso**: controles de FR-108. La revocación no existe. La aceptación del riesgo de no expiración es D-16, pendiente.
+- **Token de acceso**: controles de FR-108. D-16 (resuelta): sin vencimiento por tiempo mientras el evento esté vigente; deja de permitir el acceso pasada la fecha definitiva (instante exacto pendiente P-04) o con la entrada cancelada. No existe revocación administrativa general.
 
 ## Seguridad
 
@@ -218,7 +220,7 @@ El scanner (SC-009, SC-010, SC-024) es post-MVP por D-20 y no integra estos crit
 |---|---|---|
 | Sobreventa | Crítico | `reservation_status`, contadores, invariantes, pruebas concurrentes. |
 | Tickets duplicados | Crítico | Lock, transiciones condicionales, unicidad de secuencia. |
-| Cobro sin entrada por pago tardío | Crítico | `late_approved`, alerta, revisión, barrido; preferencia alineada; D-18. |
+| Cobro sin entrada por pago tardío | Crítico | `late_approved`, alerta, revisión, barrido; preferencia alineada; D-18 (solo acreditación inmediata); B-08 (nunca emite ni ocupa capacidad; el administrador gestiona la devolución). |
 | Notificación perdida o fallida | Alto | Reproceso de `error`, barrido, reconciliación. |
 | Estados del proveedor no contemplados | Alto | Mapeo completo, `UNKNOWN_PROVIDER_STATUS`, verificación V-01. |
 | Credenciales expuestas | Crítico | B-02, T018. |

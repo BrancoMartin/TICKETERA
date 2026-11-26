@@ -38,13 +38,13 @@ Antes de contratar infraestructura, evaluar si el servidor actual soporta la pla
 | `MERCADO_PAGO_PUBLIC_KEY` | Sí | Se configura por entorno. |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Sí | Valida la firma. |
 | `MP_ALLOWED_PAYMENT_TYPES` | Sí | Según D-18; en `staging`, valores de prueba. |
-| `RESERVATION_TTL_MINUTES` | No (default técnico: 15) | **No implementada como variable de entorno.** El código actual fija 15 minutos en `backend/src/api/payments.py:115`; T018 debe convertirla en variable validada y T034 alinea la vigencia de la preferencia (FR-118). Si D-18 elige medios de pago diferidos (opción b), el valor productivo debe fijarse explícitamente para cubrir su plazo. |
+| `RESERVATION_TTL_MINUTES` | No (default técnico: 15) | **No implementada como variable de entorno.** El código actual fija 15 minutos en `backend/src/api/payments.py:115`; T018 debe convertirla en variable validada y T034 alinea la vigencia de la preferencia (FR-118). D-18 (resuelta 2026-11-26) solo admite medios de acreditación inmediata y B-08 fija la reserva en 15 minutos. |
 | `SCANNER_SECRET` | Solo si el scanner está habilitado (post-MVP, D-20) | Distinto de la credencial de administración. No se exige en el arranque del MVP. |
 | `ADMIN_USER` | Sí | Identificador de la credencial administrativa; distinto del scanner. |
 | `ADMIN_CREDENTIAL_HASH` | Sí | Hash Argon2id (o bcrypt ≥ 12) de la contraseña. Nunca se almacena la contraseña en claro, ni en la base, ni en Git (D-11). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Sí | Remitente verificado (D-15). |
 | `EMAIL_LEASE_SECONDS` | No (default técnico) | Lease del outbox (FR-120). |
-| `RECONCILIATION_WINDOW_HOURS` | No (default técnico) | Ventana del barrido (FR-119). |
+| `RECONCILIATION_WINDOW_HOURS` | No (default técnico: 24; rango 1..720) | Ventana del barrido (FR-119). Comando: `python -m src.jobs.reconciliation_sweep` (T049); su frecuencia es decisión operativa (§6). |
 
 ### 2.3 Validaciones de arranque
 

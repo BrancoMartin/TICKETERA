@@ -1,6 +1,6 @@
 # Traceability: plataforma multi-evento, hallazgos de auditoría y estado real del código
 
-**Fecha**: 2026-10-30 (actualización multi-evento; segunda corrección documental 2026-10-27; revisión T009 2026-11-08).
+**Fecha**: 2026-10-30 (actualización multi-evento; segunda corrección documental 2026-10-27; revisión T009 2026-11-08; decisiones 2026-11-26 en §16).
 **Estado**: informe de corrección documental para revisión independiente. **No se modificó código, no se ejecutaron migraciones ni pruebas. Nada de lo aquí descrito está implementado.**
 
 ## 1. Jerarquía de fuentes
@@ -135,7 +135,7 @@ Severidad: Crítica = impide vender con seguridad; Alta = riesgo de dinero, dato
 | H-011 | Especificado con lease. | FR-075, FR-120; `data-model.md` §3.6 | Pendiente (T059) | D-15 |
 | H-012 | Especificado. | FR-083, FR-105, NFR-012 | Pendiente | — |
 | H-013 | D-11 resuelta (credencial única); custodia/rotación pendiente de T006. | FR-104; `contracts.md` §1.5, §7; `data-model.md` §3.9 | Pendiente (B-06) | B-06 |
-| H-014 | D-06 abierta: sin confirmación registrada; el reembolso manual con registro es el comportamiento seguro; automatización pendiente. | FR-021, FR-111, FR-116; `data-model.md` §3.3.2, §4.5 | Pendiente (T053, T064) | D-06 |
+| H-014 | D-06 resuelta (2026-11-26): solo la devolución confirmada por Mercado Pago cancela entradas y libera capacidad; contracargos manuales. Pendientes P-01, P-02, P-03, P-06. | FR-021, FR-111, FR-116, FR-131; `data-model.md` §3.3.2, §4.5 | Pendiente (T053, T058, T064, T110) | P-01, P-06 |
 | H-015 | Especificado. | FR-106, NFR-011; T010 | Pendiente | — |
 | H-016 | Especificado para todas las FKs. | FR-095; `data-model.md` §1 | Pendiente | — |
 | H-017 | Especificado. | FR-011, FR-012 | Pendiente | — |
@@ -149,7 +149,7 @@ Severidad: Crítica = impide vender con seguridad; Alta = riesgo de dinero, dato
 | H-025 | Requisitos operativos definidos; no verificados. | `operations.md`; T094 | Pendiente | D-19 |
 | H-026 | Especificado. | FR-105; T055 | Pendiente | — |
 | H-027 | Especificado. | `data-model.md` §3.3; T034 | Pendiente | — |
-| H-028 | Riesgo **no aceptado**; controles existentes enumerados; sin revocación. | FR-108; D-16; T044 | Pendiente | D-16 |
+| H-028 | D-16 resuelta (2026-11-26): sin vencimiento por tiempo mientras el evento esté vigente; vence pasada la fecha definitiva o con la entrada cancelada; sin revocación general. | FR-108; D-16; T044 | Pendiente | P-04 |
 
 ### 4.6 Matriz G-1..G-17
 
@@ -248,7 +248,7 @@ Estas contradicciones se registran aquí; 001 no se corrige.
 
 ## 6. Bloqueantes
 
-Ver `decisions.md` §4. B-01 y B-04 están **cerrados** en esta copia; B-02, B-03 y B-05..B-08 siguen abiertos. Puertas en §5.
+Ver `decisions.md` §4. B-01 y B-04 están **cerrados** en esta copia y B-08 está **resuelta** (2026-11-26); B-02, B-03 y B-05..B-07 siguen abiertos. Puertas en §5.
 
 ## 7. Decisiones pendientes
 
@@ -376,3 +376,15 @@ Esta actualización aborda los hallazgos de la matriz §4.5 (H-001..H-028), §4.
 **Archivos corregidos por T009**: los 12 de `specs/002-multi-evento/`, incluido este registro, y `audit/FINAL_DOCUMENTATION_READINESS_REPORT.md`.
 
 **Panel administrativo (US4, T100–T109)**: login y shell (T104), configuración y venta (T105), capacidad y métricas (T106), revisiones y reenvío (T107), auditoría y conciliación (T108), compradores (T100–T101) y suite frontend (T109). T107 (alcance MVP: listado, `annotate`, `close_review` y reenvío) integra la apertura de venta; sus acciones condicionadas y T108 (automatización) no la bloquean.
+
+## 16. Decisiones del propietario (2026-11-26, cuarta ronda)
+
+| ID | Decisión | Efecto |
+|---|---|---|
+| D-06 | Devoluciones solo por evento suspendido o postergado, a pedido y de entradas no usadas; completadas solo con confirmación de Mercado Pago; contracargos manuales. | FR-021, FR-111, FR-116, FR-131, EC-31, EC-32; `data-model.md` §3.1, §4.5, §4.8; `contracts.md` §3.5, §7.11; T048, T058, T110, T111. |
+| D-16 | Enlace sin vencimiento por tiempo; vence pasada la fecha definitiva o con devolución confirmada. | FR-108, EC-34; `contracts.md` §5.1; T044. |
+| D-17 | Máximo 5 por compra; sin límite acumulado ni verificación de identidad. | FR-017, FR-018, FR-107; T043. |
+| D-18 | Solo medios de acreditación inmediata; lista concreta a verificar (V-02, V-03). | FR-118; T034. |
+| B-08 | Reserva de 15 minutos; una compra vencida nunca se aprueba normalmente ni emite; cobro tardío confirmado → revisión y devolución. | FR-115, EC-25, EC-33; `data-model.md` §4.4, §4.8; `contracts.md` §3.5; T008, T041, T048, T049. |
+
+**Pendientes derivados** (no decididos): P-01..P-07 en `decisions.md` §7.

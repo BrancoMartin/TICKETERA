@@ -60,7 +60,7 @@ No se habilita la venta del evento inicial hasta que se cumplan, como mínimo:
 5. El esquema se crea desde cero con migraciones en PostgreSQL aislado, con una sola cabeza de Alembic y sin importar datos del proyecto original (FR-094..FR-100, FR-109).
 6. B-02 está cerrado según su criterio único de cierre (`decisions.md` B-02): credenciales rotadas, árbol sin credenciales reales y decisión registrada sobre la historia de Git (SC-017).
 7. La vista del ticket no expone `qr_token` ni email completo (FR-064..FR-068). La validación en puerta (scanner) queda **post-MVP** por D-20 y no es condición de esta etapa.
-8. Un cobro aprobado después de liberada la reserva se detecta siempre, no emite automáticamente y queda en revisión auditada (FR-115). La acción posterior depende de B-08.
+8. Un cobro aprobado después de liberada la reserva se detecta siempre, no emite automáticamente y queda en revisión auditada (FR-115). Por B-08 (resuelta 2026-11-26) nunca se emiten entradas ni se ocupa capacidad para una compra vencida; el administrador gestiona la devolución.
 9. Los estados del proveedor tienen un tratamiento definido y ninguno emite tickets fuera de §3.3.2 de `data-model.md` (FR-113, FR-116).
 10. La vigencia de la preferencia está alineada con la reserva y los medios de pago productivos están configurados según D-18 (FR-118).
 
@@ -96,8 +96,9 @@ Estas condiciones son anteriores a la venta y no se posponen, con la única exce
 | Precio final | Pendiente | Se usa ARS 10.000 como valor inicial configurable; el precio puede cambiar antes de abrir la venta. |
 | Horario | No informado | No se inventa. Puede quedar pendiente y bloquear la publicación. |
 | Promociones (2x1, códigos, descuentos, bonificadas) | **Fuera del MVP; no aprobadas** | No se implementan ni se habilitan. No hay campos, endpoints ni configuración de promociones en el MVP (D-05, D-12). |
-| Política de devoluciones/reembolsos | No informada (D-06) | No se inventa. Mientras esté pendiente, ningún reembolso, mediación o contracargo cancela tickets ni libera capacidad automáticamente (FR-116). |
-| Medios de pago permitidos | No informados (D-18) | No se asume si se permiten medios diferidos. La configuración productiva queda bloqueada hasta decidir. |
+| Política de devoluciones/reembolsos | **Resuelta (D-06, 2026-11-26)** | Evento realizado: sin devolución por inasistencia; la transferencia o reventa ocurre solo **fuera de la plataforma**. Evento suspendido o postergado: devolución solo a pedido y solo de entradas no usadas; nunca masiva ni automática. La devolución se completa solo cuando el proveedor la confirma; antes no se invalida la entrada ni se libera capacidad (FR-021, FR-116). Pendientes derivados en `decisions.md` §7. |
+| Medios de pago permitidos | **Resuelta (D-18, 2026-11-26)** | Solo medios de acreditación inmediata; no se habilitan medios diferidos. La lista concreta se verifica contra la documentación oficial de Mercado Pago (V-02, V-03). |
+| Canal de solicitud de devolución | No definido (P-03) | No se inventa; el MVP no tiene cuentas de comprador. Debe resolverse antes de implementar T058. |
 | Dirección, artistas, descripción, textos comerciales | No informados | No se inventan. Son campos configurables opcionales. |
 | Cuenta receptora de Mercado Pago | No confirmada para el nuevo evento | Se asume la misma cuenta existente solo como hipótesis a validar (D-14). |
 
@@ -243,7 +244,7 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 | EC-11 | Webhook duplicado o fuera de orden | El backend consulta siempre el estado actual del proveedor; las notificaciones ya procesadas se reconocen como duplicadas; un estado que implicaría retroceder se registra y no se aplica (FR-117). |
 | EC-12 | Webhook con monto alterado | No se emiten tickets; se registra para revisión. |
 | EC-13 | Intento de pago rechazado | No se emiten tickets. La compra sigue `pending` mientras la reserva esté vigente (puede haber un nuevo intento); al vencer, se libera la reserva (FR-114). |
-| EC-14 | Reembolso, mediación o contracargo después de emitir | Se registra el estado real del proveedor y se abre una revisión. Mientras D-06 esté pendiente, no se cancelan entradas ni se libera capacidad automáticamente (FR-116). |
+| EC-14 | Reembolso, mediación o contracargo después de emitir | Se registra el estado real del proveedor y se abre una revisión. Una devolución **no confirmada**, una mediación o un contracargo no cancelan entradas ni liberan capacidad. Una devolución **confirmada** por el proveedor cancela las entradas `active` y libera su capacidad una sola vez (excepción explícita a B-04, FR-021, FR-116). |
 | EC-15 | Ticket ya usado | Segundo escaneo rechazado; no se puede reutilizar. |
 | EC-16 | Ticket de otro evento | Rechazado cuando el escáner tiene contexto de evento. |
 | EC-17 | Email falla | La emisión no se revierte; el email queda en cola para reintento. |
@@ -254,12 +255,16 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 | EC-22 | Token de acceso compartido | El ticket se muestra, pero no se exponen datos innecesarios (email completo) ni se permite validar el QR desde esa vista. |
 | EC-23 | Doble clic en “Comprar” | La misma clave de idempotencia evita duplicar la compra. |
 | EC-24 | Servicio de Mercado Pago no disponible al crear preferencia | La compra queda `pending` con la reserva retenida; se responde `502`; un reintento con la misma clave intenta crear la preferencia de nuevo; si no hay reintento, la reserva se libera al vencer. Si la compra ya venció, la misma clave devuelve `409 PAYMENT_EXPIRED` y el cliente inicia un intento nuevo. |
-| EC-25 | Cobro aprobado después de liberada la reserva | `late_approved`: sin tickets, sin cambio de capacidad, revisión y alerta. Acción posterior según B-08; si la capacidad ya no está disponible, no se emite (FR-115). |
+| EC-25 | Cobro aprobado después de liberada la reserva | `late_approved`: sin tickets, sin cambio de capacidad, revisión y alerta. **Nunca** se emiten entradas, ni aunque haya capacidad disponible; el administrador gestiona la devolución (B-08, FR-115). |
 | EC-26 | Devolución parcial | `partially_refunded`; revisión; sin cambios automáticos en tickets ni capacidad (FR-116). |
 | EC-27 | Notificación cuyo primer procesamiento falló | Se reprocesa en una entrega posterior o en el barrido de reconciliación; no queda descartada (FR-117, FR-119). |
 | EC-28 | Proceso de email caído durante un envío | El lease vence y el envío se reintenta (FR-120). |
 | EC-29 | Escaneo con la venta cerrada | Se valida si el evento tiene `validation_enabled = true`, independientemente del estado de venta (FR-121). |
 | EC-30 | Consulta pública de un evento en borrador | 404; no se exponen datos provisionales (FR-122). |
+| EC-31 | Evento suspendido | El administrador lo marca manualmente. Los compradores **pueden solicitar** devolución; solo se devuelve a quienes reclaman y solo entradas no usadas. No hay devolución masiva ni automática (D-06, FR-131). |
+| EC-32 | Evento postergado | El administrador lo marca manualmente. Las entradas conservan su validez para la nueva fecha; el comprador puede solicitar devolución. Si la devolución se confirma, pierde el derecho a usar esa entrada (D-06, FR-131). |
+| EC-33 | Compra vencida que recibe un cobro | `late_approved`: sin tickets, sin reocupar capacidad, sin segunda compra automática; el administrador gestiona la devolución (B-08, FR-115). |
+| EC-34 | Acceso a la entrada después de la fecha del evento | El enlace deja de permitir el acceso pasada la fecha definitiva; no vence por tiempo mientras el evento esté vigente (D-16, FR-108). |
 
 ---
 
@@ -286,11 +291,11 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 - **FR-014**: La disponibilidad DEBE calcularse como `capacidad - reservas retenidas - unidades vendidas`, donde las unidades vendidas son las entradas `active` y `used` más las `cancelled` cuya cancelación no liberó capacidad (`data-model.md` §5, invariante 14).
 - **FR-015**: El sistema DEBE reservar capacidad de forma atómica al iniciar una compra.
 - **FR-016**: El sistema NO DEBE permitir que la suma de reservas pendientes y entradas emitidas no canceladas supere la capacidad, bajo solicitudes concurrentes.
-- **FR-017**: El sistema DEBE validar en el backend el máximo de entradas por compra, configurable por evento, con valor inicial 5.
-- **FR-018**: La validación técnica del máximo por compra DEBE contar la cantidad total de entradas de la compra contra `max_tickets_per_purchase`. En el MVP no existen entradas bonificadas ni promociones.
+- **FR-017**: El sistema DEBE validar en el backend el máximo de entradas por compra, configurable por evento, con valor inicial 5. **No** existe límite acumulado por comprador (D-17).
+- **FR-018**: La validación técnica del máximo por compra DEBE contar la cantidad total de entradas de la compra contra `max_tickets_per_purchase`. En el MVP no existen entradas bonificadas ni promociones. **No** se limita la cantidad de compras con un mismo correo ni se exige verificación de identidad (D-17).
 - **FR-019**: Al aprobarse un pago con la reserva retenida, la reserva DEBE convertirse en capacidad vendida; **no DEBE liberarse** por el solo hecho de aprobar.
 - **FR-020**: Al vencer una compra cuya reserva sigue retenida, la reserva DEBE liberarse una sola vez. Un intento de pago rechazado no libera la reserva por sí solo (FR-114).
-- **FR-021**: Un reembolso, mediación, contracargo o cancelación posterior a la emisión NO DEBE cancelar entradas ni liberar capacidad automáticamente mientras D-06 no esté aprobada. El sistema DEBE ofrecer una corrección administrativa auditada que cancele entradas y decida explícitamente, por entrada, si se libera capacidad (`data-model.md` §4.5). La política automática, si se aprueba, se especifica en D-06 y se implementa en T058.
+- **FR-021**: Política aprobada (D-06, 2026-11-26): (a) evento realizado: no se devuelve por inasistencia; el comprador puede transferir o vender **fuera de la plataforma**, que no implementa transferencia ni reventa; (b) evento suspendido o postergado: el administrador lo marca manualmente, las entradas postergadas conservan validez y el comprador **puede solicitar** devolución; solo se devuelve a quien reclama y solo entradas no usadas; nunca masiva ni automática; (c) la devolución se completa **solo** cuando el proveedor la confirma; (d) antes de la confirmación no se invalida la entrada ni se libera capacidad; (e) confirmada la devolución, la entrada se cancela, su QR deja de ser válido y la capacidad se libera una sola vez (excepción explícita a B-04); (f) contracargos y disputas se gestionan manualmente, con registro y alerta, sin cancelación ni liberación automática. El sistema DEBE además ofrecer la corrección administrativa auditada de `data-model.md` §4.5. Pendientes derivados en `decisions.md` §7.
 - **FR-022**: El sistema DEBE presentar el evento como agotado cuando la disponibilidad llegue a cero y DEBE impedir nuevas compras. "Agotado" se deriva de la disponibilidad y no se persiste como estado: si se libera capacidad (por vencimiento de reservas o por una corrección autorizada), la venta continúa sin acción administrativa.
 - **FR-023**: El sistema DEBE permitir pausar y reabrir la venta sin afectar compras ya iniciadas.
 
@@ -349,7 +354,7 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 - **FR-073**: El sistema DEBE enviar por email la información de las entradas generadas, con un enlace de acceso por entrada. El QR se muestra al abrir el enlace (servido por el endpoint basado en `access_token`); el email no contiene el `qr_token`.
 - **FR-074**: El email DEBE encolarse una vez por compra, incluyendo todas las entradas de esa compra, y DEBE registrarse su estado de entrega. La entrega es "al menos una vez": un duplicado es posible solo si el proceso cae entre la aceptación del proveedor de email y la marca `sent` (`data-model.md` §3.6).
 - **FR-075**: Una falla de email NO DEBE revertir la emisión de entradas; el envío DEBE reintentarse con backoff. Los errores permanentes DEBEN quedar en un estado terminal visible (`failed_permanent`), con posibilidad de reenvío controlado y auditado. La emisión no DEBE depender de que el SMTP esté disponible durante el webhook.
-- **FR-076**: Una entrada NO DEBE volver a estado `active`. La cancelación de una entrada `active` o `used` solo puede hacerse mediante la corrección administrativa auditada (FR-021) o, una vez aprobada, mediante la política de D-06.
+- **FR-076**: Una entrada NO DEBE volver a estado `active`. La cancelación de una entrada `active` ocurre por devolución **confirmada** por el proveedor (FR-021) o por corrección administrativa auditada; una entrada `used` solo puede cancelarse por corrección administrativa auditada, con decisión explícita sobre la capacidad. Los efectos de una devolución confirmada se aplican una sola vez (`data-model.md` §4.5).
 
 ### 6.7 Frontend y experiencia
 
@@ -387,26 +392,26 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 ### 6.10 Recuperación, operación y controles compensatorios
 
 - **FR-101**: El sistema DEBE ofrecer un camino administrativo autenticado y auditable para reconciliar un pago **en cualquier estado** con el proveedor. La reconciliación DEBE consultar el estado real en el proveedor, aplicar exactamente el mismo algoritmo que el webhook (`data-model.md` §4.3) y ser idempotente. El retorno del navegador NO DEBE aprobar un pago.
-- **FR-102**: El sistema DEBE ofrecer una resolución administrativa auditada de las revisiones abiertas (`data-model.md` §4.8). La acción de emitir entradas para un pago `late_approved` DEBE revalidar la capacidad mediante una actualización condicional y DEBE permanecer deshabilitada (`409 REVIEW_POLICY_PENDING`) mientras B-08 esté abierto. Si no hay capacidad, no se emite y el pago sigue en revisión.
+- **FR-102**: El sistema DEBE ofrecer una resolución administrativa auditada de las revisiones abiertas (`data-model.md` §4.8). La emisión de entradas para un pago `late_approved` **no está habilitada**: la acción `issue_tickets` responde siempre `409 PAYMENT_STATE_CONFLICT` y no emite, porque B-08 resuelta no autoriza la emisión tardía. La salida es `close_review` con motivo o la gestión de devolución (FR-021).
 - **FR-103**: La liberación de reservas vencidas DEBE ser idempotente y segura frente a ejecuciones simultáneas del proceso de limpieza, del webhook y de la reconciliación. Una reserva no puede liberarse dos veces ni liberarse después de convertirse en venta (condición `reservation_status = 'held'`).
 - **FR-104**: La autenticación administrativa DEBE ser distinta de la del scanner y NO DEBE basarse en una credencial compartida entre ambos. El mecanismo está resuelto en D-11: credencial única, contraseña con hash seguro, sesión protegida por cookie firmada y sin cuentas de comprador. Toda operación administrativa sensible DEBE requerir autorización, registrar actor (a nivel de credencial) y motivo, y quedar auditada.
 - **FR-105**: Los logs, mensajes de error y detalles de excepciones NO DEBEN contener secretos, tokens, emails completos, nombres completos ni cuerpos de solicitud con datos personales. La observabilidad DEBE usar identificadores opacos (por ejemplo `payment_id`, `event_id`, `request_id`).
 - **FR-106**: Las garantías críticas de concurrencia, idempotencia, migraciones, restricciones e integridad referencial DEBEN probarse contra PostgreSQL real, aislado y descartable. SQLite solo puede usarse para pruebas unitarias que no dependan de la semántica de PostgreSQL.
-- **FR-107**: El límite por compra DEBE validarse en el backend con `max_tickets_per_purchase` (valor inicial 5). Si no existe una identidad de comprador estable, el sistema NO DEBE afirmar que aplica un límite por persona entre compras distintas; la limitación DEBE documentarse y no simularse usando el email como identidad verificada.
-- **FR-108**: Los controles del token de acceso que DEBEN existir son: token opaco, sin `qr_token` en la respuesta, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` y rate limiting. La revocación administrativa **no existe** en esta especificación. Si el token expira, se revoca o se mantiene sin expiración aceptando el riesgo es la decisión D-16; mientras esté pendiente, el riesgo **no** se considera aceptado y debe figurar en el go/no-go.
+- **FR-107**: El límite DEBE aplicarse **solo por compra**, con `max_tickets_per_purchase` (valor inicial 5). **No** existe límite acumulado por comprador, ni por correo, ni entre compras distintas, ni verificación de identidad (D-17). El sistema NO DEBE simular un límite por persona usando el email como identidad verificada.
+- **FR-108**: Los controles del token de acceso que DEBEN existir son: token opaco, sin `qr_token` en la respuesta, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` y rate limiting. La revocación administrativa **no existe** en esta especificación. Según D-16, el token **no vence por tiempo** mientras el evento esté vigente, sobrevive a una postergación hasta la nueva fecha y deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada. El instante exacto de corte es el pendiente P-04 (`decisions.md` §7).
 - **FR-109**: La definición de `payments.status` DEBE ser consistente entre el modelo SQLAlchemy, el esquema PostgreSQL y las migraciones. La verificación DEBE incluir el tipo real, las restricciones, las cabezas de Alembic, el upgrade/downgrade en base aislada y los datos históricos; no se DEBE asumir un resultado sin evidencia.
 - **FR-110**: El sistema DEBE permitir un reenvío de email controlado y auditado para compras cuyo envío falló de forma permanente, sin duplicar entradas ni correos ya entregados. La única excepción es el reenvío **forzado** por el propietario desde el panel (`force: true`), que exige motivo, queda auditado y no crea entradas.
-- **FR-111**: Ninguna regla comercial de reembolso, contracargo, liberación de capacidad o cancelación de tickets puede implementarse automáticamente mientras D-06 no esté aprobada. El sistema registra el evento y deriva a revisión (FR-116) y ofrece la corrección manual de FR-021, pero no elige la política.
+- **FR-111**: La política comercial de reembolso, contracargo, liberación de capacidad y cancelación de tickets está aprobada en D-06 y DEBE implementarse según FR-021: solo una devolución **confirmada** por el proveedor cancela entradas `active` y libera capacidad; ningún otro cambio del proveedor lo hace automáticamente. Los puntos no definidos (devolución parcial, evento `cancelled`, canal de solicitud, entradas usadas) siguen en `decisions.md` §7 y no se inventan.
 - **FR-112**: Los cambios administrativos concurrentes DEBEN detectarse y rechazarse de forma explícita (por ejemplo, control de versión optimista), sin sobrescribir silenciosamente datos comerciales.
 
 ### 6.11 Estados del proveedor, pago tardío y robustez operativa
 
 - **FR-113**: El sistema DEBE modelar los estados locales `pending`, `in_process`, `approved`, `expired`, `rejected` (histórico), `late_approved`, `partially_refunded`, `refunded`, `in_mediation` y `charged_back`, y DEBE mapear cada estado del proveedor según `data-model.md` §3.3.1. Un estado desconocido NO DEBE emitir ni cambiar capacidad; DEBE abrir revisión con `UNKNOWN_PROVIDER_STATUS`.
 - **FR-114**: Un intento de pago rechazado o cancelado en el proveedor NO DEBE cerrar la compra mientras su reserva siga retenida; la compra pasa a `expired` solo al vencer la reserva.
-- **FR-115**: Si el proveedor informa un cobro aprobado para una compra cuya reserva ya fue liberada (`expired` o `rejected`), el sistema DEBE pasarla a `late_approved`, registrar el `merchant_payment_id`, abrir revisión con `LATE_APPROVAL`, emitir una alerta y NO DEBE emitir entradas ni modificar la capacidad. Un segundo cobro aprobado para una compra que **ya tiene entradas** NO DEBE cambiar su estado: DEBE registrarse, abrir revisión con `DUPLICATE_CHARGE`, emitir una alerta y NO DEBE emitir entradas adicionales ni modificar la capacidad. La detección DEBE ser posible desde el webhook, la reconciliación manual y el barrido de reconciliación.
-- **FR-116**: Los estados posteriores a la aprobación (`partially_refunded`, `refunded`, `in_mediation`, `charged_back`) DEBEN registrarse como estados distintos, con `refunded_amount` cuando corresponda, revisión y alerta. Mientras D-06 esté pendiente NO DEBEN cancelar entradas ni liberar capacidad automáticamente.
+- **FR-115**: Si el proveedor informa un cobro aprobado para una compra cuya reserva ya fue liberada (`expired` o `rejected`), el sistema DEBE pasarla a `late_approved`, registrar el `merchant_payment_id`, abrir revisión con `LATE_APPROVAL`, emitir una alerta y NO DEBE emitir entradas ni modificar la capacidad. Una compra vencida **nunca** se aprueba normalmente ni emite entradas, ni siquiera si hay capacidad disponible: B-08 resuelta no autoriza la emisión tardía. El administrador gestiona la devolución, que se registra y sigue FR-021. El sistema DEBE además impedir, en la medida que permita la integración, que se complete un cobro sobre una reserva vencida, consultando el estado real del pago y no limitándose a ignorar notificaciones tardías. Un segundo cobro aprobado para una compra que **ya tiene entradas** NO DEBE cambiar su estado: DEBE registrarse, abrir revisión con `DUPLICATE_CHARGE`, emitir una alerta y NO DEBE emitir entradas adicionales ni modificar la capacidad. La detección DEBE ser posible desde el webhook, la reconciliación manual y el barrido de reconciliación.
+- **FR-116**: Los estados posteriores a la aprobación (`partially_refunded`, `refunded`, `in_mediation`, `charged_back`) DEBEN registrarse como estados distintos, con `refunded_amount` cuando corresponda, revisión y alerta. Una devolución **confirmada** (`refunded`) DEBE cancelar las entradas `active` y liberar su capacidad exactamente una vez (D-06, excepción explícita a B-04); una devolución parcial, una mediación o un contracargo NO DEBEN cancelar entradas ni liberar capacidad automáticamente.
 - **FR-117**: Una notificación cuyo procesamiento falló (`error`) o quedó incompleto (`received`, `processing`) DEBE poder reprocesarse en una entrega posterior. Solo las notificaciones `processed` o `ignored` DEBEN responderse como duplicadas sin reprocesar. La marca `processed` DEBE confirmarse en la misma transacción que los cambios de negocio. El backend DEBE responder `200` solo después de confirmar la transacción y `500` ante errores transitorios.
-- **FR-118**: La preferencia de pago DEBE crearse con una vigencia que no exceda el vencimiento de la reserva (`expires_at`), y los medios de pago permitidos DEBEN configurarse explícitamente según D-18. Los campos concretos del proveedor DEBEN confirmarse en su documentación oficial (V-02, V-03). Aun con esa alineación, el sistema DEBE tratar cualquier cobro posterior según FR-115.
+- **FR-118**: La preferencia de pago DEBE crearse con una vigencia que no exceda el vencimiento de la reserva (`expires_at`) y DEBE configurarse explícitamente solo con medios de **acreditación inmediata** (D-18); no se habilitan medios de acreditación diferida. Los campos concretos del proveedor y la lista de medios DEBEN confirmarse en su documentación oficial (V-02, V-03). Aun con esa alineación, el sistema DEBE tratar cualquier cobro posterior según FR-115.
 - **FR-119**: El sistema DEBE incluir un barrido de reconciliación idempotente, ejecutable como comando, que consulte al proveedor los pagos con notificaciones en `error` y los pagos `pending`, `in_process` o `expired` dentro de una ventana configurable, y aplique el mismo algoritmo que el webhook. La recuperación NO DEBE depender de que el proveedor reintente las notificaciones.
 - **FR-120**: El envío de emails DEBE usar un lease (`locked_until`): un registro en `sending` cuyo lease venció vuelve a ser elegible para envío. Un registro trabado NO DEBE bloquear el reenvío administrativo indefinidamente.
 - **FR-121**: La validación en puerta DEBE depender de `events.validation_enabled`, independiente del estado de venta. La ruta con `event_slug` valida solo si el evento tiene la validación habilitada. Sin contexto de evento, el scanner DEBE responder `409 EVENT_CONTEXT_REQUIRED` sin validar ni consultar tickets (solo rechazo).
@@ -422,6 +427,7 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 - **FR-128**: El listado de compradores NO DEBE exponer tokens, secretos ni datos de pago sensibles. El email completo solo puede obtenerse mediante una acción administrativa explícita, con motivo registrado y auditada (D-21), consistente con FR-105; la conservación de ese registro sigue la política de retención de D-19.
 - **FR-129**: Cada entrada PUEDE llevar un nombre de acompañante **opcional**, capturado al iniciar la compra, almacenado como snapshot y devuelto en la vista de la entrada. El dato NO DEBE usarse para validar identidad, NO habilita transferencia ni reventa y NO altera el límite de 5 entradas por compra (D-22).
 - **FR-130**: El MVP NO DEBE incluir registro manual de ingresos ni check-in manual. La métrica de entradas usadas se actualiza únicamente por validación automática cuando el módulo de D-20 exista (D-23).
+- **FR-131**: El administrador DEBE poder marcar manualmente el estado de realización del evento (`scheduled`, `suspended`, `postponed`), independiente de `sales_status`, con auditoría. Un evento suspendido o postergado habilita la solicitud de devolución según FR-021; el sistema NO DEBE iniciar devoluciones masivas ni automáticas. Postergar sin fecha nueva choca con la obligación de fecha para publicar y queda como pendiente P-05 (`decisions.md` §7); no se inventa una regla.
 
 ---
 
@@ -500,8 +506,8 @@ El detalle técnico, campos, relaciones, restricciones e índices está en `data
 - El MVP opera un solo evento activo; el marketplace y la administración multi-organizador quedan fuera de esta etapa.
 - La contabilidad de capacidad está aprobada (B-04, 2026-11-06): disponibilidad = `capacity - reserved_quantity - sold_quantity`; aprobar convierte la reserva en venta y nunca libera capacidad.
 - El límite por compra se aplica por transacción. No existe una identidad de comprador estable que permita aplicar y verificar un límite por persona entre compras distintas; esa limitación se documenta y no se simula con el email.
-- La especificación no implementa expiración ni revocación del `access_token`. Si el riesgo se acepta, se mitiga o se trabaja es la decisión D-16, pendiente.
-- Un cobro aprobado después de liberada la reserva no emite automáticamente (FR-115). La acción posterior es la decisión B-08, pendiente.
+- El `access_token` no vence por tiempo mientras el evento esté vigente; deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada (D-16, resuelta 2026-11-26). El instante exacto de corte es el pendiente P-04. No existe revocación administrativa general.
+- Un cobro aprobado después de liberada la reserva nunca emite entradas ni ocupa capacidad (FR-115, B-08 resuelta 2026-11-26); el administrador gestiona la devolución.
 - Los nombres de estados, campos y comportamientos del proveedor citados en esta especificación deben confirmarse en la documentación oficial vigente de Mercado Pago (`research.md` R19). Ningún requisito asume un comportamiento del proveedor sin esa verificación.
 
 ---
@@ -509,7 +515,7 @@ El detalle técnico, campos, relaciones, restricciones e índices está en `data
 ## 11. Dependencias
 
 - Enmienda constitucional B-01 **aplicada en esta copia** (constitución v1.1.0); no requiere una nueva aprobación para el alcance multi-evento.
-- Decisiones del propietario pendientes: D-01..D-04, D-06..D-09 y D-14..D-19, según las puertas de `decisions.md` §5. B-01, B-04, D-10, D-11, D-13 y D-20..D-23 están resueltas; D-05 y D-12 quedaron fuera del MVP.
+- Decisiones del propietario pendientes: D-01..D-04, D-07..D-09, D-14, D-15 y D-19, según las puertas de `decisions.md` §5, más los pendientes derivados P-01..P-07 (`decisions.md` §7). B-01, B-04, B-08, D-06, D-10, D-11, D-13, D-16..D-18 y D-20..D-23 están resueltas; D-05 y D-12 quedaron fuera del MVP.
 - Verificación de la documentación oficial de Mercado Pago (`research.md` R19).
 - Credenciales de Mercado Pago sandbox y producción rotadas y fuera del repositorio.
 - Servicio SMTP o proveedor de email configurado.
@@ -546,7 +552,7 @@ El registro completo, con responsable, opciones, recomendación técnica, consec
 | D-03 | Precio final (ARS 10.000 es referencia provisional). | G-VENTA |
 | D-04 | Horario. | G-VENTA |
 | D-05 | Activación y regla del 2x1. | Fuera del MVP (no aprobada) |
-| D-06 | Política de reembolsos, mediaciones y contracargos. | **Abierta**: solo para automatizar; mientras siga abierta, el reembolso manual con registro es el comportamiento seguro, sin confirmación registrada |
+| D-06 | Política de reembolsos, mediaciones y contracargos. | **Resuelta (2026-11-26)**: realizado sin devolución por inasistencia; suspendido/postergado con devolución solo a pedido y de entradas no usadas; confirmación del proveedor obligatoria; contracargos manuales. Pendientes P-01..P-03, P-06. |
 | D-07 | Ventana de venta. | Ninguna |
 | D-08 | Dirección y ciudad. | Ninguna |
 | D-09 | Descripción, artistas, textos e imágenes. | Ninguna |
@@ -556,9 +562,9 @@ El registro completo, con responsable, opciones, recomendación técnica, consec
 | D-13 | ¿El proyecto original sigue accesible? | **Resuelta**: el proyecto original permanece intacto y separado; la base nueva no tiene rutas legacy. |
 | D-14 | Cuenta de Mercado Pago. | G-OPS, G-VENTA |
 | D-15 | Proveedor y remitente de email. | G-OPS, G-VENTA |
-| D-16 | Expiración, revocación o aceptación del riesgo del `access_token`. | G-VENTA (decidida o aceptada) |
-| D-17 | Límite por persona entre compras. | Ninguna |
-| D-18 | Medios de pago permitidos y vigencia de la preferencia. | G-VENTA |
+| D-16 | Expiración, revocación o aceptación del riesgo del `access_token`. | **Resuelta (2026-11-26)**: sin vencimiento por tiempo mientras el evento esté vigente; deja de permitir acceso pasada la fecha definitiva o si la entrada se canceló por devolución confirmada. Pendiente P-04 (instante exacto). |
+| D-17 | Límite por persona entre compras. | **Resuelta (2026-11-26)**: solo límite de 5 por compra; sin límite acumulado por comprador ni por correo. |
+| D-18 | Medios de pago permitidos y vigencia de la preferencia. | **Resuelta (2026-11-26)**: solo medios de acreditación inmediata; la lista concreta se verifica en V-02/V-03 (P-07). |
 | D-19 | Retención de datos personales y backups. | G-VENTA (decidida o aceptada) |
 | D-20 | Scanner QR postergado. | **Resuelta**: post-MVP, no bloqueante |
 | D-21 | Listado de compradores. | **Resuelta**: obligatorio en el MVP |
@@ -566,6 +572,8 @@ El registro completo, con responsable, opciones, recomendación técnica, consec
 | D-23 | Registro manual de ingresos. | **Resuelta**: fuera del MVP |
 
 **Las decisiones abiertas no pueden ser resueltas por un agente; las resueltas se registran con evidencia.**
+
+**Pendientes derivados**: D-06, D-16, D-17, D-18 y B-08 están resueltas, pero dejan puntos no definidos (P-01..P-07) que se listan en `decisions.md` §7 y no se inventan en esta especificación.
 
 ---
 
@@ -581,6 +589,8 @@ El registro completo, con responsable, opciones, recomendación técnica, consec
 - **Evento publicado**: visible en la API pública. Un evento no publicado responde `404` públicamente.
 - **Evento en venta**: `sales_status = 'on_sale'`; acepta compras nuevas.
 - **Evento con validación habilitada**: `validation_enabled = true`; el scanner puede validar sus entradas.
+- **Evento suspendido**: `occurrence_status = 'suspended'`; el evento no se realiza y habilita la solicitud de devolución (D-06).
+- **Evento postergado**: `occurrence_status = 'postponed'`; las entradas conservan su validez hasta la nueva fecha y el comprador puede solicitar devolución (D-06).
 - **Idempotencia**: misma operación repetida no produce efectos duplicados.
 - **Contexto de evento del scanner**: evento para el cual el operador está validando entradas.
 
@@ -588,6 +598,6 @@ El registro completo, con responsable, opciones, recomendación técnica, consec
 
 ## 15. Estado de la especificación
 
-Esta especificación es un **borrador completo** (tercera corrección documental, 2026-11-06). Incorpora las decisiones del propietario D-20 a D-23 (scanner postergado, listado de compradores obligatorio, acompañantes opcionales y sin registro manual de ingresos), los requisitos FR-127 a FR-130 y las aprobaciones D-11 (credencial administrativa única) y B-04 (modelo de capacidad). No reemplaza a `001-compra-entrada` como registro histórico.
+Esta especificación es un **borrador completo** (cuarta corrección documental, 2026-11-26). Incorpora las decisiones del propietario D-06 (devoluciones, suspensiones, postergaciones y contracargos), D-16 (acceso sin vencimiento por tiempo), D-17 (solo límite por compra), D-18 (solo medios de acreditación inmediata) y B-08 (compras vencidas y pagos tardíos, sin emisión tardía). Conserva las decisiones D-20 a D-23 y las aprobaciones D-11 y B-04 (2026-11-06). No reemplaza a `001-compra-entrada` como registro histórico.
 
 **No se autoaprueba**: la aprobación del propietario, el veredicto de preparación y las condiciones que restan para implementar se registran en `audit/FINAL_DOCUMENTATION_READINESS_REPORT.md` y en `audit/T009-INDEPENDENT-REVIEW-REPORT.md`. Los criterios de bloqueo siguen siendo los de `decisions.md` §5 (G-DOC, G-PREP, G-IMPL, G-OPS, G-VENTA). La corrección documental está registrada en `traceability.md`. Ningún hallazgo de código se considera resuelto por haber sido documentado; la implementación y las pruebas siguen pendientes. Las promociones (2x1, códigos, bonificadas) quedaron **fuera del MVP** y sus requisitos fueron retirados, no aprobados.

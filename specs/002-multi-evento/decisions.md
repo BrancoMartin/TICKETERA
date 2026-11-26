@@ -1,7 +1,7 @@
 # Registro de decisiones y bloqueantes — Plataforma de Ticketing Multi-Evento
 
 **Estado**: registro vivo para revisión independiente. **No aprobado. No autoriza implementación.**
-**Fecha de corrección documental**: 2026-10-30 (actualización multi-evento; segunda ronda 2026-10-27; primera ronda 2026-10-25). **Tercera ronda: 2026-11-06** (decisiones del propietario D-20 a D-23, registradas por instrucción directa). **Revisión T009: 2026-11-08**.
+**Fecha de corrección documental**: 2026-10-30 (actualización multi-evento; segunda ronda 2026-10-27; primera ronda 2026-10-25). **Tercera ronda: 2026-11-06** (decisiones del propietario D-20 a D-23, registradas por instrucción directa). **Revisión T009: 2026-11-08**. **Cuarta ronda: 2026-11-26** (D-06, D-16, D-17, D-18 y B-08 resueltas por el propietario, registradas por instrucción directa).
 **Alcance**: centraliza las decisiones del propietario (D-01 a D-23), los bloqueantes de gobernanza y operación (B-01 a B-08) y los **criterios de bloqueo unificados** (§5). Es la **única fuente** de criterios de bloqueo: `plan.md`, `tasks.md`, `traceability.md`, `quickstart.md`, `operations.md` y `checklists/requirements.md` remiten a este documento.
 
 ## 1. Reglas de este registro
@@ -25,7 +25,7 @@
 
 ## 3. Decisiones del propietario
 
-> Ninguna de estas decisiones puede ser resuelta por un agente. Los valores "recomendados" son técnicos, no comerciales. D-01..D-09, D-14, D-17 y D-18 son comerciales/operativas del negocio; D-06, D-11, D-15, D-16 y D-19 combinan negocio y seguridad/infraestructura (el responsable figura en cada ficha). **D-05 y D-12 quedaron fuera del MVP; D-10 y D-13 están resueltas.** **D-20 a D-23 fueron resueltas por el propietario el 2026-11-06** (scanner postergado, listado de compradores, acompañantes opcionales, sin registro manual de ingresos). **D-11 y B-04 fueron aprobadas por el propietario el 2026-11-06.**
+> Ninguna de estas decisiones puede ser resuelta por un agente. Los valores "recomendados" son técnicos, no comerciales. D-01..D-04, D-07..D-09, D-14, D-15 y D-19 son comerciales/operativas del negocio; D-06, D-11, D-15, D-16 y D-19 combinan negocio y seguridad/infraestructura (el responsable figura en cada ficha). **D-05 y D-12 quedaron fuera del MVP; D-10 y D-13 están resueltas.** **D-20 a D-23 fueron resueltas por el propietario el 2026-11-06** (scanner postergado, listado de compradores, acompañantes opcionales, sin registro manual de ingresos). **D-11 y B-04 fueron aprobadas por el propietario el 2026-11-06.** **D-06, D-16, D-17, D-18 y B-08 fueron resueltas por el propietario y registradas el 2026-11-26.**
 
 ### D-01 — Fecha definitiva
 
@@ -84,17 +84,24 @@
 | **Comportamiento vigente** | No existen tablas, columnas, endpoints ni configuración de promociones (FR-028..FR-036 retirados). |
 | **Tareas bloqueadas** | Ninguna: las tareas de promociones se retiraron del plan. |
 
-### D-06 — Política de reembolsos, contracargos y liberación de capacidad
+### D-06 — Devoluciones, suspensiones, postergaciones y contracargos (resuelta)
 
 | Campo | Detalle |
 |---|---|
-| **Responsable** | Propietario/organizador + criterio legal si corresponde. |
-| **Estado real** | **Abierta.** No existe ficha con fecha y evidencia de una confirmación del propietario sobre reembolsos manuales. Mientras siga abierta rige el comportamiento seguro de la fila siguiente: el reembolso se ejecuta y se registra a mano, sin automatismo, y no se libera capacidad automáticamente. |
-| **Opciones abiertas** | Ver `data-model.md` §4.5 (A, B, C, D), incluidas variantes para reembolso parcial, mediación y contracargo. |
-| **Recomendación técnica** | Opción A como punto de partida conservador para reembolso total sin uso; revisión manual para uso, parcial, mediación y contracargo. **No es una decisión.** |
-| **Comportamiento seguro mientras pendiente** | FR-116: se registra el estado real del proveedor, se marca `review_required`, se alerta; **no** se cancelan tickets ni se libera capacidad automáticamente. La corrección manual usa T064 con decisión explícita y auditada por caso; el reembolso manual se registra en `payment_events` (§4.8). |
-| **Tareas bloqueadas** | T058; acciones de devolución de T048. |
-| **Trabajo seguro** | Registro de estados, auditoría, alertas, corrección administrativa manual (T064) y registro de reembolso manual. |
+| **Responsable** | Propietario/organizador (política comercial); criterio legal si corresponde. |
+| **Estado** | **Resuelta por el propietario; registrada el 2026-11-26.** |
+| **Evento realizado** | No se permiten devoluciones por motivos personales del comprador. Si el comprador no puede asistir, puede transferir o vender su entrada a otra persona **fuera de la plataforma**; el sistema no implementa transferencia ni reventa (D-22). No se devuelve el dinero por inasistencia. |
+| **Evento suspendido** | El administrador DEBE poder marcar manualmente un evento como suspendido. Al suspenderse, los compradores **pueden solicitar** devoluciones. Solo se devuelve el dinero a quienes efectivamente presenten un reclamo. Únicamente son elegibles las entradas que no hayan sido utilizadas. **No** se inician devoluciones automáticas para todos los compradores. |
+| **Evento postergado** | El administrador DEBE poder marcar manualmente un evento como postergado. Las entradas conservan automáticamente su validez para la nueva fecha. Los compradores también pueden solicitar una devolución. Si el comprador no reclama, conserva su entrada para la nueva fecha. Si reclama y la devolución se procesa, pierde el derecho a utilizar esa entrada. |
+| **Procedimiento de devolución** | (1) El comprador presenta una solicitud. (2) El administrador verifica que el evento esté suspendido o postergado y que la entrada no haya sido utilizada. (3) El administrador autoriza e inicia la devolución. (4) La devolución se considera completada **solo** cuando Mercado Pago confirma que el dinero fue efectivamente devuelto. |
+| **Mientras no hay confirmación** | No se invalida definitivamente la entrada ni se libera su capacidad. |
+| **Devolución confirmada** | La entrada queda cancelada, su QR anterior deja de ser válido y el cupo correspondiente se libera para volver a venderse. |
+| **Idempotencia** | Se evitan devoluciones duplicadas mediante controles de idempotencia y registro de operaciones (`payment_events`, `REFUND_REQUESTED` / `REFUND_DETECTED`). |
+| **Contracargos y disputas** | Se gestionan manualmente. El sistema registra y alerta; **no** cancela automáticamente la entrada ni libera automáticamente la capacidad. Se espera una resolución confirmada antes de tomar medidas definitivas. |
+| **Excepción explícita a B-04** | B-04 establece que una venta aprobada ocupa capacidad y que aprobar un pago nunca la libera. La devolución **confirmada por Mercado Pago** es una excepción explícita aprobada: al confirmarse, el cupo vuelve a estar disponible. B-04 no se modifica; la excepción no aplica a la aprobación ni a una devolución no confirmada. |
+| **No cubierto por esta decisión** | Devolución parcial; evento `cancelled` (D-06 solo cubre suspendido y postergado); entradas ya utilizadas (declaradas no elegibles); canal concreto por el que el comprador presenta la solicitud. Ver §7. |
+| **Tareas afectadas** | T058 (efectos de la devolución confirmada y registro de contracargos), T064 (corrección manual), T110/T111 (estado de realización del evento). |
+| **Evidencia** | Instrucción directa del propietario en la sesión de trabajo del 2026-11-26. |
 
 ### D-07 — Ventana de venta
 
@@ -182,37 +189,40 @@
 | **Tareas bloqueadas** | T007. Bloquea **G-OPS** y **G-VENTA**. |
 | **Trabajo seguro** | Outbox y pruebas con buzón de pruebas. |
 
-### D-16 — Expiración y revocación del `access_token`
+### D-16 — Vencimiento del enlace de acceso a la entrada (resuelta)
 
 | Campo | Detalle |
 |---|---|
 | **Responsable** | Propietario + seguridad. |
-| **Opciones** | (a) Sin expiración en el MVP, aceptando el riesgo con los controles existentes; (b) expiración; (c) revocación administrativa. |
-| **Recomendación técnica** | (a) con controles `no-store`, `no-referrer`, rate limiting y token opaco; la revocación administrativa **no existe** hoy y sería trabajo adicional (opción c). **No es una decisión.** |
-| **Consecuencia de no decidir** | El riesgo residual **no está aceptado**: debe figurar como pendiente en la revisión de seguridad y en el go/no-go (T095). |
-| **Tareas bloqueadas** | T044. Debe estar decidida o aceptada explícitamente antes de **G-VENTA**. |
+| **Estado** | **Resuelta por el propietario; registrada el 2026-11-26.** |
+| **Decisión** | El enlace privado de acceso a una entrada (`access_token`) **no tiene vencimiento por tiempo** mientras el evento siga vigente. Si el evento se posterga, el enlace continúa funcionando hasta la nueva fecha. Una vez pasada la fecha definitiva del evento, el enlace deja de permitir el acceso. Si una entrada fue devuelta y Mercado Pago confirmó el reembolso, el acceso correspondiente queda invalidado. |
+| **No implica** | No se define un período de vencimiento adicional ni una revocación administrativa general. La invalidación por reembolso confirmado es parte de D-06. |
+| **Pendiente técnico** | El instante exacto de corte ("pasada la fecha definitiva") no fue especificado; ver §7. |
+| **Tareas afectadas** | T044. Ya no bloquea **G-VENTA**. |
+| **Evidencia** | Instrucción directa del propietario en la sesión de trabajo del 2026-11-26. |
 
-### D-17 — Límite por persona entre compras
+### D-17 — Límite de entradas por comprador (resuelta)
 
 | Campo | Detalle |
 |---|---|
 | **Responsable** | Propietario/organizador. |
-| **Opciones** | Solo límite por compra; límite por email (débil); identidad verificada (fuera de alcance). |
-| **Recomendación técnica** | Solo límite por compra; no usar email como identidad verificada. |
-| **Tareas bloqueadas** | T043. |
+| **Estado** | **Resuelta por el propietario; registrada el 2026-11-26.** |
+| **Decisión** | Máximo de **5 entradas por compra** (`max_tickets_per_purchase = 5`). **No** existe límite acumulado por comprador. **No** se limita la cantidad de compras realizadas con un mismo correo electrónico. **No** se exige verificación de identidad para comprar varias veces. |
+| **Alcance** | Mantiene la regla existente de máximo 5 por compra; no crea cuentas de comprador ni identidad verificada. |
+| **Tareas afectadas** | T043 pasa a documentar que solo existe límite por compra. Ya no bloquea. |
+| **Evidencia** | Instrucción directa del propietario en la sesión de trabajo del 2026-11-26. |
 
-### D-18 — Medios de pago permitidos y vigencia de la preferencia
+### D-18 — Medios de pago permitidos (resuelta)
 
 | Campo | Detalle |
 |---|---|
 | **Responsable** | Propietario/organizador + finanzas. |
-| **Problema** | Algunos medios de pago pueden aprobarse mucho después del inicio de la compra. Si el cobro ocurre después de liberada la reserva, se produce un pago tardío (FR-115). |
-| **Opciones** | (a) Solo medios de acreditación inmediata; (b) permitir medios diferidos con una reserva cuya duración cubra su plazo; (c) permitir medios diferidos aceptando que los cobros posteriores al vencimiento siguen el procedimiento de pago tardío. |
-| **Recomendación técnica** | Cualquiera es técnicamente segura gracias a FR-115, pero (a) minimiza los pagos tardíos. **No es una decisión.** |
-| **Consecuencia de no decidir** | No se configuran medios de pago productivos; no se abre la venta. |
-| **Comportamiento seguro mientras pendiente** | La configuración de medios de pago es explícita (`MP_ALLOWED_PAYMENT_TYPES`); en sandbox se usan valores de prueba. La vigencia de la preferencia se alinea con la reserva (FR-118). |
-| **Tareas bloqueadas** | Configuración productiva de T034. Bloquea **G-VENTA**. |
-| **Verificación pendiente** | V-02 y V-03 de `research.md` R19 (campos de vencimiento y exclusión de medios en la documentación oficial). |
+| **Estado** | **Resuelta por el propietario; registrada el 2026-11-26.** |
+| **Decisión** | La ticketera permitirá **únicamente medios de pago de acreditación inmediata**. No se habilitarán medios de acreditación diferida. |
+| **Verificación pendiente** | La selección concreta de medios debe verificarse contra la documentación oficial y las posibilidades de configuración de Mercado Pago (V-02, V-03). **No** se fija aquí una lista de medios ni se modifican credenciales o configuraciones productivas. |
+| **Consecuencia** | La vigencia de la preferencia sigue alineada con la reserva (FR-118). Al no haber medios diferidos, el pago tardío queda como caso excepcional regulado por B-08. |
+| **Tareas afectadas** | Configuración productiva de T034, sujeta a **G-OPS**/**G-VENTA** y a la verificación de medios. |
+| **Evidencia** | Instrucción directa del propietario en la sesión de trabajo del 2026-11-26. |
 
 ### D-19 — Retención de datos personales y backups
 
@@ -273,7 +283,7 @@
 | **Problema resuelto** | Los principios I y XII y las exclusiones limitaban el sistema a Festival Wachín y excluían múltiples eventos. La v1.1.0 define la plataforma multi-evento con un evento activo inicial y sin promociones en el MVP. |
 | **Evidencia** | `.specify/memory/constitution.md` v1.1.0 y `constitution-amendment-proposal.md` (estado APROBADA Y APLICADA). |
 | **Alcance** | La enmienda rige **solo en esta copia**. El proyecto original conserva su constitución v1.0.0. |
-| **No implica** | No aprueba decisiones comerciales ni técnicas: B-02, B-03 y B-05..B-08 y D-01..D-04, D-06..D-09 y D-14..D-19 siguen abiertas (B-04 y D-11 se aprobaron después, el 2026-11-06). |
+| **No implica** | No aprueba decisiones comerciales ni técnicas: B-02, B-03 y B-05..B-07 y D-01..D-04, D-07..D-09, D-14, D-15 y D-19 siguen abiertas (B-04 y D-11 se aprobaron el 2026-11-06; D-06, D-16, D-17, D-18 y B-08 se resolvieron el 2026-11-26). |
 | **Bloquea** | Ya no bloquea **G-IMPL**. |
 
 ### B-02 — Rotación de credenciales y decisión sobre la historia de Git
@@ -292,7 +302,7 @@
 | Campo | Detalle |
 |---|---|
 | **Estado** | **Abierto.** |
-| **Problema** | Las decisiones abiertas (D-01..D-04, D-06..D-09, D-14..D-19) no están cerradas. D-05 y D-12 quedaron fuera del MVP; D-10, D-11 y D-13 están resueltas. |
+| **Problema** | Las decisiones abiertas (D-01..D-04, D-07..D-09, D-14, D-15, D-19) no están cerradas. D-05 y D-12 quedaron fuera del MVP; D-10, D-11 y D-13 están resueltas; D-06, D-16, D-17, D-18 y B-08 se resolvieron el 2026-11-26. |
 | **Evidencia de cierre** | Cada decisión registrada con valor, fecha, responsable y evidencia. No se cierra en bloque: cada decisión desbloquea lo indicado en §6. |
 
 > Este seguimiento **no es un bloqueante con identificador**: cada decisión bloquea lo que §6 indica. El identificador B-03 corresponde únicamente a la verificación en PostgreSQL (T050..T059), como figura en §6.
@@ -313,6 +323,7 @@
 |---|---|
 | **Estado** | **Cerrado por el propietario (2026-11-06).** |
 | **Decisión** | Se aprueba el modelo de capacidad de 002: `capacity` es el límite total de unidades; la disponibilidad es `capacity - reserved_quantity - sold_quantity`; aprobar un pago convierte la reserva en venta (`reserved -= q`, `sold += q`) y **nunca** libera capacidad. |
+| **Excepción aprobada (D-06, 2026-11-26)** | Una devolución **confirmada por Mercado Pago** libera la capacidad correspondiente. No modifica la regla de aprobación: aprobar un pago nunca libera capacidad. |
 | **Alcance** | Aprobación de negocio. Su verificación técnica en PostgreSQL sigue correspondiendo a B-03 (T050–T059). |
 | **Evidencia** | Aprobación del propietario del 2026-11-06; aplicada en `spec.md` §6.2 y `data-model.md` §4.2–§4.3. |
 | **Bloquea** | Ya no bloquea T014 ni T021. |
@@ -345,16 +356,18 @@
 | **Evidencia de cierre** | Cuenta confirmada, credenciales rotadas, remitente verificado (T005, T007). |
 | **Bloquea** | **G-OPS**, **G-VENTA**. |
 
-### B-08 — Política de pago tardío
+### B-08 — Política de compras vencidas y pagos tardíos (resuelta)
 
 | Campo | Detalle |
 |---|---|
-| **Estado** | **Abierto.** Relacionado con D-06 y D-18. |
-| **Responsable** | Propietario. |
-| **Problema** | Qué acción administrativa se permite cuando el proveedor aprueba un cobro cuya reserva ya fue liberada (`late_approved`). |
-| **Opciones** | (a) Devolución siempre; (b) emisión si hay capacidad al momento de la revisión, revalidada condicionalmente, si no devolución; (c) decisión caso por caso con motivo auditado. |
-| **Comportamiento seguro mientras pendiente** | FR-115: el pago queda `late_approved`, sin tickets, sin cambios de capacidad, con alerta y revisión. La acción `issue_tickets` de T048 responde `409 REVIEW_POLICY_PENDING`. El seguimiento de devoluciones se registra, pero la devolución la ejecuta el propietario fuera del sistema. |
-| **Bloquea** | Acción `issue_tickets` de T048; T058. |
+| **Estado** | **Resuelta por el propietario; registrada el 2026-11-26.** Relacionada con D-06 y D-18. |
+| **Reserva** | Una compra tiene una reserva de capacidad de **15 minutos**. Si el pago no se completa dentro de ese plazo, la compra vence: se cancela la operación y se libera la capacidad reservada. El comprador debe iniciar una compra nueva si todavía desea adquirir entradas. |
+| **Compra vencida** | No puede generar una nueva emisión de entradas. |
+| **Prevención del cobro tardío** | El sistema DEBE impedir, en la medida que permita la integración, que se complete un cobro asociado a una compra cuya reserva ya venció. No alcanza con ignorar una notificación tardía: se DEBE contemplar el estado real del pago en Mercado Pago. |
+| **Cobro confirmado sobre compra vencida (excepcional)** | Si Mercado Pago confirma un cobro asociado a una compra vencida, el sistema lo registra como un caso de revisión/devolución: **no** emite entradas; **no** ocupa nuevamente capacidad; **no** genera una segunda compra automáticamente. El administrador gestiona la devolución del dinero; la devolución queda registrada y sigue el criterio de confirmación de Mercado Pago de D-06. |
+| **Prohibición** | Una compra vencida **nunca** se aprueba normalmente por recibir una notificación tardía. La acción `issue_tickets` queda **no habilitada**: B-08 resuelta no autoriza emisión tardía. |
+| **Tareas afectadas** | T008 (registro), T048 (`issue_tickets` no habilitada), T058 (efectos de la devolución). |
+| **Evidencia** | Instrucción directa del propietario en la sesión de trabajo del 2026-11-26. |
 
 ## 5. Puertas de bloqueo unificadas
 
@@ -364,9 +377,9 @@
 | **G-PREP** | Revisión independiente de la documentación aprobada (T009). | T004, T005, T010. No implementa funcionalidad de `002`. |
 | **G-IMPL** | G-PREP + B-01 cerrado en esta copia (T001). | Tareas de implementación de las fases 1 a 8, cada una sujeta además a sus bloqueantes propios (§6). La Fase 8 (compradores y acompañantes) es parte del MVP por D-21 y D-22. |
 | **G-OPS** | G-IMPL + B-02, B-07 cerrados y D-14, D-15 decididas. | Operaciones con datos y credenciales reales. |
-| **G-VENTA** | G-OPS + D-01, D-02, D-03, D-04, D-11, D-18 decididas; D-16 y D-19 decididas o aceptadas explícitamente como pendientes por el propietario; B-03, B-04, B-05, B-06 cerrados; criterios de salida de `plan.md` verificados con evidencia; go/no-go del propietario (T095). | Publicar el evento y abrir la venta. |
+| **G-VENTA** | G-OPS + D-01, D-02, D-03, D-04, D-11, D-16, D-18 decididas; D-19 decidida o aceptada explícitamente como pendiente por el propietario; B-03, B-04, B-05, B-06 cerrados; criterios de salida de `plan.md` verificados con evidencia; go/no-go del propietario (T095). | Publicar el evento y abrir la venta. |
 
-Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan nada). D-06 y B-08 solo para automatizar o para habilitar la emisión tardía (mientras estén pendientes se aplica el comportamiento seguro, que es compatible con la venta inicial). D-07, D-08, D-09 y D-17 no bloquean la venta, pero no se inventan. **D-10 y D-13 están resueltas.** **D-20 a D-23 están resueltas (2026-11-06) y no bloquean el MVP**: D-20 reduce alcance, D-21 y D-22 agregan requisitos obligatorios, D-23 excluye el registro manual de ingresos. **D-11 (2026-11-06) y B-04 (2026-11-06) están resueltas**: la autenticación administrativa ya no bloquea T023 y el modelo de capacidad ya no bloquea T014 ni T021. B-06 sigue abierto solo por el procedimiento de custodia y rotación (T006).
+Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan nada). **D-06 y B-08 están resueltas (2026-11-26)**: no bloquean la venta inicial; habilitan T058, bloquean permanentemente la emisión tardía (`issue_tickets`) y dejan como pendientes derivados los puntos de §7. D-07, D-08, D-09 y D-17 no bloquean la venta, pero no se inventan. **D-10 y D-13 están resueltas.** **D-20 a D-23 están resueltas (2026-11-06) y no bloquean el MVP**: D-20 reduce alcance, D-21 y D-22 agregan requisitos obligatorios, D-23 excluye el registro manual de ingresos. **D-11 (2026-11-06) y B-04 (2026-11-06) están resueltas**: la autenticación administrativa ya no bloquea T023 y el modelo de capacidad ya no bloquea T014 ni T021. **D-16, D-17 y D-18 están resueltas (2026-11-26)**: el acceso no vence por tiempo, no hay límite acumulado por comprador y solo se habilitan medios de acreditación inmediata. B-06 sigue abierto solo por el procedimiento de custodia y rotación (T006).
 
 ### Habilitación de G-IMPL por decisión del propietario (2026-11-13)
 
@@ -376,7 +389,7 @@ Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan na
 | **Decisión** | El propietario autoriza iniciar la implementación de las fases 1 a 8 aunque las quince rondas de ratificación independiente de T009 fueron no favorables. Los hallazgos documentales de esas rondas fueron corregidos (salvo R14-11 y R15-10, resueltos abajo). |
 | **R14-11** | Resuelta: la aprobación del propietario y esta orden explícita sustituyen la ratificación favorable como condición de G-PREP para esta copia. No se ejecutan más rondas como condición previa al desarrollo. |
 | **R15-10** | Resuelta en alcance: la validación de uso único (scanner, T060–T063) deja de ser condición de G-IMPL y queda como condición de **G-VENTA** hasta que el propietario decida una enmienda constitucional que autorice el orden de D-20. |
-| **No implica** | No cierra G-OPS ni G-VENTA, ni B-02, B-03, B-05, B-06, B-07, B-08, ni decide D-01..D-04, D-06..D-09, D-14..D-19. Los bloqueantes propios de cada tarea (§6) siguen vigentes; las tareas bloqueadas se implementan con el comportamiento seguro documentado y quedan marcadas como pendientes de la decisión. |
+| **No implica** | No cierra G-OPS ni G-VENTA, ni B-02, B-03, B-05, B-06, B-07, ni decide D-01..D-04, D-07..D-09, D-14, D-15, D-19. D-06, D-16, D-17, D-18 y B-08 ya están resueltas (2026-11-26). Los bloqueantes propios de cada tarea (§6) siguen vigentes; las tareas bloqueadas se implementan con el comportamiento seguro documentado y quedan marcadas como pendientes de la decisión. |
 | **Evidencia** | Instrucción del propietario en la sesión de desarrollo del 2026-11-13. |
 
 ## 6. Matriz de decisiones, bloqueantes y tareas
@@ -388,7 +401,7 @@ Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan na
 | D-03 Precio | — | G-VENTA |
 | D-04 Horario | — | G-VENTA |
 | D-05 2x1 | — | Fuera del MVP |
-| D-06 Reembolsos/contracargos | T058; acciones de devolución de T048 | Solo para automatizar |
+| D-06 Reembolsos/contracargos | — (habilitada T058; `issue_tickets` de T048 queda no habilitada) | **Resuelta** (2026-11-26) |
 | D-07 Ventana | — | — |
 | D-08 Lugar | — | — |
 | D-09 Contenido (incluye nombre comercial) | — | — |
@@ -398,9 +411,9 @@ Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan na
 | D-13 Proyecto original intacto | — | **Resuelta** |
 | D-14 Cuenta MP | — | G-OPS, G-VENTA |
 | D-15 Email | T007 | G-OPS, G-VENTA |
-| D-16 Token de acceso | T044 | G-VENTA (decidida o aceptada) |
-| D-17 Límite por persona | T043 | — |
-| D-18 Medios de pago | Configuración productiva de T034 | G-VENTA |
+| D-16 Token de acceso | — | **Resuelta** (2026-11-26; ya no bloquea G-VENTA) |
+| D-17 Límite por persona | — | **Resuelta** (2026-11-26; sin límite acumulado) |
+| D-18 Medios de pago | Configuración productiva de T034 (sujeta a verificación V-02/V-03) | **Resuelta** (2026-11-26; solo acreditación inmediata) |
 | D-19 Retención | — | G-VENTA (decidida o aceptada) |
 | D-20 Scanner postergado | T060..T063 (post-MVP) | **Resuelta** (no bloquea el MVP) |
 | D-21 Listado de compradores | T100, T101 | **Resuelta** (obligatoria en el MVP) |
@@ -413,4 +426,18 @@ Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan na
 | B-05 | T011, T014, T091 | G-VENTA |
 | B-06 | T023 | G-VENTA |
 | B-07 | — | G-OPS, G-VENTA |
-| B-08 | Acción `issue_tickets` de T048; T058 | Solo para habilitar emisión tardía |
+| B-08 | — (habilitada T058; `issue_tickets` de T048 queda no habilitada) | **Resuelta** (2026-11-26) |
+
+## 7. Pendientes derivados de D-06, D-16, D-17, D-18 y B-08
+
+Estos puntos **no** están resueltos por las decisiones registradas el 2026-11-26 y no deben inventarse. Requieren decisión del propietario antes de implementar la parte afectada.
+
+| ID | Pendiente | Por qué | Tarea afectada |
+|---|---|---|---|
+| P-01 | Devolución parcial | D-06 solo define la devolución total. No se especifica qué ocurre con una devolución parcial, ni cómo afecta entradas y capacidad. | T058 |
+| P-02 | Evento `cancelled` | D-06 cubre evento suspendido y postergado, pero no el estado `cancelled` (`sales_status='cancelled'`), que es distinto de ambos. | T033, T058 |
+| P-03 | Canal de solicitud del comprador | No existen cuentas de comprador en el MVP; no se definió por qué medio concreto el comprador presenta la solicitud de devolución. | T058 |
+| P-04 | Corte exacto del acceso | D-16 dice "pasada la fecha definitiva", sin especificar el instante exacto (fin del día, horario del evento, zona horaria). | T044 |
+| P-05 | Evento postergado sin fecha nueva | El estado `postponed` sin nueva fecha choca con `ck_events_published_requires_data`, que exige `event_date` no nulo para eventos publicados. Debe decidirse si se permite postergar sin fecha y cómo se representa. | T110, T111 |
+| P-06 | Devolución confirmada con entradas ya utilizadas | D-06 declara no elegibles las entradas utilizadas, pero no define qué ocurre si la devolución se confirma cuando parte de las entradas de la compra ya fue usada. | T058 |
+| P-07 | Lista concreta de medios de pago | D-18 fija la política (solo acreditación inmediata) pero la lista concreta depende de verificar V-02/V-03 contra la documentación oficial de Mercado Pago. | T034 |

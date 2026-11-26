@@ -59,9 +59,9 @@ Los errores de validación de FastAPI se normalizan a `400 BAD_REQUEST` con el m
 | 409 | `SOLD_OUT` | Disponibilidad cero. |
 | 409 | `VERSION_CONFLICT` | Edición concurrente de configuración. |
 | 409 | `SALES_STATUS_CONFLICT` | Acción de publicación incompatible con el `sales_status` actual (§7.3). |
-| 409 | `PAYMENT_STATE_CONFLICT` | Acción no permitida para el estado actual del pago. |
-| 409 | `REVIEW_POLICY_PENDING` | Acción de revisión que depende de una decisión pendiente (B-08, D-06). |
-| 409 | `DUPLICATE_CHARGE_UNRESOLVED` | `issue_tickets` sobre una revisión con `DUPLICATE_CHARGE` sin resolver (FR-115). |
+| 409 | `PAYMENT_STATE_CONFLICT` | Acción no permitida para el estado actual del pago, incluida `issue_tickets` (no habilitada por B-08) y una devolución no elegible. |
+| 409 | `REVIEW_POLICY_PENDING` | **No se produce en el MVP**: D-06 y B-08 están resueltas (2026-11-26). Se conserva el código por compatibilidad; ninguna acción lo devuelve. |
+| 409 | `DUPLICATE_CHARGE_UNRESOLVED` | `close_review` sobre una revisión con `DUPLICATE_CHARGE` sin resolver (FR-115). |
 | 409 | `EMAIL_IN_PROGRESS` | Reenvío solicitado mientras hay un envío con lease vigente. |
 | 409 | `EMAIL_ALREADY_SENT` | Reenvío sobre un envío ya entregado sin `force: true`. |
 | 409 | `CAPACITY_BELOW_COMMITTED` | La capacidad nueva sería menor que `reserved_quantity + sold_quantity`. |
@@ -278,7 +278,7 @@ Lee el **estado local**. No consulta al proveedor ni aprueba nada.
 | `error` | error interno de verificación o de webhook, reintentable; se deriva cuando el pago está en `pending`/`in_process` y el último `webhook_events` con `external_reference = payments.id::text` (no nulo) tiene `result = 'error'` (`ORDER BY last_attempt_at DESC LIMIT 1`) y no existe un `payment_events` con `created_at > ese last_attempt_at` para el mismo `payment_id` (ningún estado verificado posterior al último intento fallido). **Precede a `pending` y `processing`.** No hay estado nuevo en `payments`. |
 | `refunded` | `partially_refunded`, `refunded`, `in_mediation`, `charged_back` |
 
-- Orden de evaluación: `under_review` → `error` → `refunded` → `approved` → `processing` → `pending`. Un pago `pending` o `in_process` con `review_required = true` y sin tickets se muestra siempre como `under_review`, nunca como `pending`, `processing` ni `error`. Caso de prueba obligatorio: un `late_approved` que pasa a `in_mediation` (cero tickets) se muestra `under_review`, nunca `refunded`; al resolverse con `issue_tickets` pasa a `approved`.
+- Orden de evaluación: `under_review` → `error` → `refunded` → `approved` → `processing` → `pending`. Un pago `pending` o `in_process` con `review_required = true` y sin tickets se muestra siempre como `under_review`, nunca como `pending`, `processing` ni `error`. Caso de prueba obligatorio: un `late_approved` que pasa a `in_mediation` (cero tickets) se muestra `under_review`, nunca `refunded`; al cerrarse la revisión sin emisión (`close_review`) sigue sin ser `approved`.
 
 - `under_review` se muestra con un mensaje del estilo "Estamos verificando tu pago; te contactaremos" (FR-046), sin prometer entradas ni devolución.
 - No incluye email, nombre, tokens, `preference_id` ni motivos de revisión.
@@ -345,19 +345,19 @@ Resolución administrativa de revisiones (`data-model.md` §4.8).
 
 ```json
 {
-  "action": "issue_tickets",
-  "reason": "Revisión del pago tardío"
+  "action": "close_review",
+  "reason": "Pago tardío; se gestiona devolución"
 }
 ```
 
 | `action` | Precondición | Resultado |
 |---|---|---|
 | `annotate` | `review_required = true` | `200`; agrega nota. |
-| `mark_refund_requested` | Primero la rama idempotente: `REFUND_REQUESTED` sin `REFUND_DETECTED` posterior → `200 {"changed": false}`. Si no: `late_approved`, o post-aprobación | `200`; registra el inicio de una devolución en el proveedor. Para pagos con tickets: `409 REVIEW_POLICY_PENDING` mientras D-06 esté pendiente. |
-| `issue_tickets` | `late_approved`, `review_required = true`, sin `DUPLICATE_CHARGE` y sin `*_MISMATCH` | `409 REVIEW_POLICY_PENDING` mientras B-08 esté abierto. Con B-08 que lo permita: si hay `DUPLICATE_CHARGE` → `409 DUPLICATE_CHARGE_UNRESOLVED`; si hay `AMOUNT_MISMATCH`, `CURRENCY_MISMATCH` o `REFERENCE_MISMATCH` → `422 PAYMENT_VERIFICATION_FAILED` (sin emitir, el pago sigue en revisión); revalidación condicional de capacidad → `409 CAPACITY_EXCEEDED` si no hay lugar; si todo pasa, emite, cierra la revisión y responde `200`. |
-| `close_review` | Primero la rama idempotente: ya cerrada (`review_required = false` y `review_resolution` no nula) → `200 {"changed": false}`; emitida (`ISSUED`) → `409 PAYMENT_STATE_CONFLICT`. Si no: `review_required = true` y sin `DUPLICATE_CHARGE` pendiente | `200`; cierra con motivo, limpia `review_required` y fija `review_resolved_at`/`review_resolution`. Si el cobro duplicado sigue sin resolver (no hay `DUPLICATE_CHARGE_RESOLVED` posterior al `DUPLICATE_CHARGE`) → `409 DUPLICATE_CHARGE_UNRESOLVED`. Después del cierre, `issue_tickets` responde `409 PAYMENT_STATE_CONFLICT` (revisión cerrada sin emisión). |
+| `mark_refund_requested` | Primero la rama idempotente: `REFUND_REQUESTED` sin `REFUND_DETECTED` posterior → `200 {"changed": false}`. Si no: `late_approved`, o post-aprobación con `occurrence_status IN ('suspended','postponed')` y sin tickets `used` | `200`; registra el inicio de una devolución en el proveedor. No cancela tickets ni libera capacidad todavía. Si el evento no está suspendido/postergado o hay tickets `used` → `409 PAYMENT_STATE_CONFLICT`. |
+| `issue_tickets` | — | **No habilitada.** Responde siempre `409 PAYMENT_STATE_CONFLICT`; no emite ni modifica capacidad (B-08 resuelta). |
+| `close_review` | Primero la rama idempotente: ya cerrada (`review_required = false` y `review_resolution` no nula) → `200 {"changed": false}`; emitida (`ISSUED`) → `409 PAYMENT_STATE_CONFLICT`. Si no: `review_required = true` y sin `DUPLICATE_CHARGE` pendiente | `200`; cierra con motivo, limpia `review_required` y fija `review_resolved_at`/`review_resolution`. Si el cobro duplicado sigue sin resolver (no hay `DUPLICATE_CHARGE_RESOLVED` posterior al `DUPLICATE_CHARGE`) → `409 DUPLICATE_CHARGE_UNRESOLVED`. |
 
-- `annotate` **no** es idempotente por estado: cada llamada agrega una nota; no responde `changed: false`. Repetir `issue_tickets`, `close_review` o `mark_refund_requested` ya aplicados responde `200` con `changed: false`.
+- `annotate` **no** es idempotente por estado: cada llamada agrega una nota; no responde `changed: false`. Repetir `close_review` o `mark_refund_requested` ya aplicados responde `200` con `changed: false`.
 
 ### 3.6 `GET /v1/admin/payments?review_required=true`
 
@@ -414,7 +414,7 @@ Corrección administrativa (FR-021, `data-model.md` §4.5).
 - Verificar `external_reference`, importe (FR-051), moneda y estado contra el snapshot.
 - Importe o moneda inconsistente: no emitir; revisión; responder `200`.
 - Reserva liberada y proveedor aprobado: `late_approved`, sin tickets, revisión, alerta; responder `200`.
-- Estados posteriores a la aprobación: §3.3.2 de `data-model.md`; mientras D-06 esté pendiente, sin cambios automáticos en tickets ni capacidad.
+- Estados posteriores a la aprobación: §3.3.2 de `data-model.md`. Una devolución **confirmada** (`refunded`) cancela las entradas `active` y libera su capacidad una sola vez (D-06); una devolución no confirmada, mediación o contracargo no cambian tickets ni capacidad.
 - La recuperación no depende de los reintentos del proveedor (barrido T049, reconciliación T041). El comportamiento de reintentos del proveedor debe confirmarse (V-06).
 
 ---
@@ -456,7 +456,7 @@ Vista pública. El `access_token` es la credencial.
 - `404` si no existe; `400` si no es UUID.
 - Headers: `no-store`, `no-referrer`.
 - Un ticket de un evento que luego se despublicó sigue accesible por su `access_token` (el comprador ya tiene el enlace).
-- Controles del token: FR-108. La aceptación del riesgo de no expiración es D-16 (pendiente).
+- Controles del token: FR-108. Según D-16, el token no vence por tiempo mientras el evento esté vigente, sobrevive a una postergación hasta la nueva fecha y deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada. El instante exacto de corte es el pendiente P-04 (`decisions.md` §7).
 
 ### 5.2 `GET /v1/tickets/{access_token}/qr.png`
 
@@ -593,7 +593,7 @@ Headers: credencial de administración, `If-Match: <version>`.
 - "Agotado" no es una acción ni un estado persistido (§1.8).
 - Repetir una acción ya aplicada (misma transición) responde `200` con `changed: false` y el estado vigente; una transición no permitida responde `409 SALES_STATUS_CONFLICT`.
 - No afecta compras iniciadas.
-- `cancel` **solo** detiene ventas nuevas: no cancela tickets, no inicia devoluciones ni libera capacidad. El tratamiento de las entradas de un evento cancelado depende de D-06 y se ejecuta con §3.7 y la gestión de devoluciones del propietario.
+- `cancel` **solo** detiene ventas nuevas: no cancela tickets, no inicia devoluciones ni libera capacidad. D-06 no define el tratamiento de un evento `sales_status = 'cancelled'` (pendiente P-02); no se aplica automáticamente la política de suspendido/postergado y la gestión queda en §3.7 y en el propietario.
 
 ### 7.5 `POST /v1/admin/events/{slug}/validation`
 
@@ -676,6 +676,18 @@ Listado paginado de compradores del evento (FR-127, D-21). Solo lectura.
 - Sin registro público, sin cuentas de comprador y sin recuperación automática de contraseña: la rotación es manual (`operations.md` §2.4). La credencial nunca es la del scanner.
 - Cada `POST` y `DELETE` de esta sección registra `admin.login` o `admin.logout` en `event_audit_log` con `event_id` nulo, `actor_label` de la credencial y `reason` `authentication`; nunca registra contraseña, hash ni el valor de la cookie.
 
+### 7.11 `POST /v1/admin/events/{slug}/occurrence`
+
+Marca manual del estado de realización (D-06, FR-131). Independiente de `sales_status`.
+
+**Request**: `{"occurrence_status": "suspended", "reason": "Evento suspendido por la organización"}`.
+
+- Valores permitidos: `scheduled`, `suspended`, `postponed`; otro valor → `422 INVALID_EVENT_DATA`.
+- Requiere `If-Match` y `reason`; audita con `event.occurrence`.
+- `200` con `{"occurrence_status": "...", "changed": true|false}`; repetir el mismo valor responde `200` con `changed: false`.
+- No cancela tickets, no inicia devoluciones ni libera capacidad. Habilita la solicitud de devolución de `mark_refund_requested` (§3.5) cuando corresponde.
+- Postergar sin fecha nueva queda como pendiente P-05 (`decisions.md` §7); el endpoint no inventa una fecha ni relaja la obligación de fecha para publicar.
+
 ---
 
 ## 8. Compatibilidad de contratos
@@ -719,7 +731,7 @@ POST /v1/payments/start -> expires_at T
 (T pasa) limpieza       -> payment "expired", reserva liberada
 Webhook aprobado        -> 200 success; payment "late_approved"; 0 tickets; revisión abierta
 GET /v1/payments/{id}/status -> "under_review"
-POST /v1/admin/payments/{id}/review {"action":"issue_tickets"} -> 409 REVIEW_POLICY_PENDING (B-08 abierto)
+POST /v1/admin/payments/{id}/review {"action":"issue_tickets"} -> 409 PAYMENT_STATE_CONFLICT (B-08: no hay emisión tardía)
 ```
 
 ### 9.4 Escaneo de otro evento
@@ -742,4 +754,4 @@ POST /v1/events/evento-b/tickets/{qr_token}/validate
 5. ¿Se requiere `Idempotency-Key` también para administración? **Decidido**: no. Las acciones administrativas son idempotentes por estado (repetir devuelve `200` con `changed: false`), salvo lo indicado en §7.2–§7.4.
 6. ¿Los límites de tasa propuestos son adecuados?
 7. ¿La reconciliación tendrá también un camino para el comprador o solo administrativo?
-8. Decisiones del propietario reflejadas como pendientes: D-06 (§3.5, §3.7, §7.4), B-08 (§3.5), D-16 (§5.1), D-18 (§3.1). D-10, D-11 y D-13 están resueltas (base nueva sin importación; proyecto original intacto; credencial administrativa única en §1.5 y §7).
+8. Decisiones del propietario resueltas el 2026-11-26 y reflejadas: D-06 (§3.5, §3.7, §7.4, §7.11), B-08 (§3.5), D-16 (§5.1), D-18 (§3.1). Sus pendientes derivados (P-01..P-07) están en `decisions.md` §7. D-10, D-11 y D-13 están resueltas (base nueva sin importación; proyecto original intacto; credencial administrativa única en §1.5 y §7).

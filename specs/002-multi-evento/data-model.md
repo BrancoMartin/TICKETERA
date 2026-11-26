@@ -3,7 +3,7 @@
 **Estado**: Modelo propuesto para revisión. No implementado. No ejecutar migraciones durante esta etapa.
 **Base**: PostgreSQL 16 (versión fijada para desarrollo y despliegue; imagen `postgres:16-alpine` en `quickstart.md`).
 **Principio**: base de datos **nueva** (sin importar datos del proyecto original), aislamiento por evento, relaciones inequívocas entre pagos, entradas y eventos, y ninguna decisión comercial tomada por el modelo. Las promociones (2x1, códigos, bonificadas) están **fuera del MVP**.
-**Corrección**: ronda de actualización multi-evento (2026-10-30). Cambios principales: sin tabla ni columnas de promociones, esquema inicial desde cero (§6), sin backfill histórico (§3, §8), capacidad auditada. Tercera ronda (2026-11-06): autenticación administrativa resuelta (D-11, §3.9), `companion_name` y consulta de compradores. Revisión T009 (2026-11-08): verificación de snapshot en emisión tardía, cierre de revisión y semántica de `companion_names`.
+**Corrección**: ronda de actualización multi-evento (2026-10-30). Cambios principales: sin tabla ni columnas de promociones, esquema inicial desde cero (§6), sin backfill histórico (§3, §8), capacidad auditada. Tercera ronda (2026-11-06): autenticación administrativa resuelta (D-11, §3.9), `companion_name` y consulta de compradores. Revisión T009 (2026-11-08): verificación de snapshot en emisión tardía, cierre de revisión y semántica de `companion_names`. Cuarta ronda (2026-11-26): D-06, D-16, D-17, D-18 y B-08 resueltas; `occurrence_status` en `events` (suspendido/postergado), devolución confirmada como excepción explícita a B-04, `issue_tickets` no habilitada y acceso sin vencimiento por tiempo (D-16). Los puntos no definidos quedan en `decisions.md` §7.
 
 ## 1. Convenciones
 
@@ -56,6 +56,7 @@ No existe tabla de promociones: el MVP no implementa promociones, códigos ni bo
 | `currency` | CHAR(3) | No | `ARS` | — |
 | `max_tickets_per_purchase` | INTEGER | No | 5 | Máximo de `quantity` total por compra (FR-018). |
 | `sales_status` | VARCHAR(20) | No | `draft` | `draft`, `scheduled`, `on_sale`, `paused`, `closed`, `cancelled`. **"Agotado" no se persiste**: se deriva (`available = 0`). |
+| `occurrence_status` | VARCHAR(20) | No | `scheduled` | Estado de realización del evento (D-06): `scheduled` (previsto), `suspended` (suspendido), `postponed` (postergado). **Independiente** de `sales_status`: un evento puede estar `closed` y `suspended`. No existe `cancelled` aquí; el estado de venta `cancelled` es distinto y su tratamiento de devoluciones no está definido (`decisions.md` §7, P-02). |
 | `is_published` | BOOLEAN | No | `false` | `false` = no visible en ninguna API pública (FR-122). |
 | `validation_enabled` | BOOLEAN | No | `false` | Habilita la validación de entradas en puerta, independiente de la venta (FR-121). |
 | `sale_starts_at` | TIMESTAMPTZ | Sí | NULL | — |
@@ -75,12 +76,15 @@ No existe tabla de promociones: el MVP no implementa promociones, códigos ni bo
 - `ck_events_reserved_non_negative`, `ck_events_sold_non_negative`.
 - `ck_events_capacity_invariant`: `capacity IS NULL OR reserved_quantity + sold_quantity <= capacity`.
 - `ck_events_sales_status_valid`.
+- `ck_events_occurrence_status_valid`: `occurrence_status IN ('scheduled','suspended','postponed')`.
 - `ck_events_sale_window`: `sale_starts_at IS NULL OR sale_ends_at IS NULL OR sale_starts_at < sale_ends_at`.
 - `ck_events_published_requires_data`: si `is_published = true` entonces `name`, `slug`, `venue_name` no vacíos, `event_date`, `start_time`, `capacity` y `price` no nulos y `price > 0`.
 - `ck_events_on_sale_requires_published`: si `sales_status IN ('scheduled','on_sale','paused')` entonces `is_published = true`.
 - `ux_events_single_published`: `CREATE UNIQUE INDEX ux_events_single_published ON events ((true)) WHERE is_published` — en el MVP existe **un solo evento publicado**; un segundo `publish` responde `409 EVENT_ALREADY_PUBLISHED`. Esto define "evento activo" sin un campo adicional.
 
 Los eventos con `is_published = false` pueden tener `event_date`, `start_time` y `capacity` nulos; solo son accesibles por la API administrativa.
+
+**Estado de realización (D-06)**: el administrador marca manualmente `occurrence_status = 'suspended'` o `'postponed'`; volver a `'scheduled'` requiere corrección auditada en `event_audit_log`. Un evento `suspended` habilita solicitudes de devolución (solo entradas no utilizadas, solo a quienes reclaman); un evento `postponed` conserva la validez de las entradas hasta la nueva fecha y también admite solicitudes de devolución. El sistema **no** inicia devoluciones masivas ni automáticas. Los efectos sobre tickets y capacidad se aplican **solo** cuando Mercado Pago confirma la devolución (§4.5). **Pendiente P-05** (`decisions.md` §7): `ck_events_published_requires_data` exige `event_date` no nulo para un evento publicado, por lo que postergar sin fecha nueva no está representado; no se inventa una regla.
 
 **Índices**: UNIQUE `(slug)`; INDEX `(is_published, sales_status)`; INDEX `(event_date)`.
 
@@ -115,7 +119,7 @@ Si en el futuro el propietario aprueba promociones, se requerirá una nueva revi
 | `currency` | CHAR(3) | No | `ARS` | — |
 | `pricing_snapshot` | JSONB | No | — | Desglose y versión de cálculo. |
 | `status` | VARCHAR(24) | No | `pending` | Ver §3.3.2. |
-| `reservation_status` | VARCHAR(10) | No | `held` | `held`, `converted`, `released`. Transiciones válidas: `held → converted`, `held → released` y `released → converted` (solo `issue_tickets`, §4.8). `converted` es terminal (invariante 5). |
+| `reservation_status` | VARCHAR(10) | No | `held` | `held`, `converted`, `released`. Transiciones válidas: `held → converted` (§4.3) y `held → released` (§4.4); ambas terminales. `released → converted` ya no ocurre porque `issue_tickets` no está habilitada (B-08 resuelta). `converted` es terminal (invariante 5). |
 | `provider_status` | VARCHAR(30) | Sí | NULL | Último estado verificado del proveedor (valor crudo). |
 | `provider_status_detail` | VARCHAR(120) | Sí | NULL | — |
 | `merchant_payment_id` | VARCHAR(255) | Sí | NULL | ID del pago del proveedor que determinó el estado actual. UNIQUE. |
@@ -125,7 +129,7 @@ Si en el futuro el propietario aprueba promociones, se requerirá una nueva revi
 | `review_flags` | JSONB | No | `'[]'` | Array de objetos `{"code": "<MOTIVO>"}`; los motivos secundarios acumulables cuando concurren varios se agregan como `{"code": "AMOUNT_MISMATCH"}`, etc. |
 | `review_opened_at` | TIMESTAMPTZ | Sí | NULL | — |
 | `review_resolved_at` | TIMESTAMPTZ | Sí | NULL | — |
-| `review_resolution` | VARCHAR(40) | Sí | NULL | Acción administrativa aplicada (§4.8). Valores permitidos: `ISSUED`, `CLOSED`, `LATE_REFUNDED`. CHECK en la migración. |
+| `review_resolution` | VARCHAR(40) | Sí | NULL | Acción administrativa aplicada (§4.8). Valores permitidos: `ISSUED`, `CLOSED`, `LATE_REFUNDED`. `ISSUED` se conserva por compatibilidad histórica y **no se produce** en el MVP: `issue_tickets` no está habilitada (B-08 resuelta). CHECK en la migración. |
 | `preference_id` | VARCHAR(255) | Sí | NULL | — |
 | `preference_expires_at` | TIMESTAMPTZ | Sí | NULL | Vigencia solicitada al proveedor (FR-118). |
 | `idempotency_key` | UUID | No | — | UNIQUE global. |
@@ -143,7 +147,7 @@ Si en el futuro el propietario aprueba promociones, se requerirá una nueva revi
 - `ck_payments_currency`: `currency = 'ARS'` para el objetivo inmediato.
 - `ck_payments_status_valid`: `status IN ('pending','in_process','approved','expired','rejected','late_approved','partially_refunded','refunded','in_mediation','charged_back')`.
 - `ck_payments_reservation_status_valid`: `reservation_status IN ('held','converted','released')`.
-- `ck_payments_reservation_coherence`: `status IN ('pending','in_process')` ⇔ `reservation_status = 'held'`; `status IN ('expired','rejected','late_approved')` ⇒ `reservation_status = 'released'`; `status IN ('approved','partially_refunded','refunded','in_mediation','charged_back')` ⇒ `reservation_status IN ('converted','released')` (`released` en esta familia solo proviene de un `late_approved` posteriormente devuelto o disputado; `issue_tickets` exige `converted`, §4.8).
+- `ck_payments_reservation_coherence`: `status IN ('pending','in_process')` ⇔ `reservation_status = 'held'`; `status IN ('expired','rejected','late_approved')` ⇒ `reservation_status = 'released'`; `status IN ('approved','partially_refunded','refunded','in_mediation','charged_back')` ⇒ `reservation_status IN ('converted','released')` (`released` en esta familia solo proviene de un `late_approved` posteriormente devuelto o disputado).
 - `ck_payments_review_reason`: `review_required = false OR review_reason IS NOT NULL`.
 - `ck_payments_review_reason_valid`: `review_reason IS NULL OR review_reason IN ('LATE_APPROVAL','DUPLICATE_CHARGE','AMOUNT_MISMATCH','CURRENCY_MISMATCH','REFERENCE_MISMATCH','FULL_REFUND','PARTIAL_REFUND','IN_MEDIATION','CHARGEBACK','UNKNOWN_PROVIDER_STATUS','PROVIDER_REGRESSION','UNMAPPED_TRANSITION','CAPACITY_UNAVAILABLE')`.
 - `ck_payments_review_resolution_valid`: `review_resolution IS NULL OR review_resolution IN ('ISSUED','CLOSED','LATE_REFUNDED')`.
@@ -176,17 +180,17 @@ Los valores del proveedor deben confirmarse en la documentación oficial vigente
 | `pending`/`in_process` | proveedor `approved` + verificación falla | sin cambio | Sin cambio (`held`). `review_required` con `AMOUNT_MISMATCH`/`CURRENCY_MISMATCH`/`REFERENCE_MISMATCH`. | — |
 | `pending`/`in_process` | vencimiento (`now > expires_at`) por limpieza o al procesar | `expired` | `held → released`: `reserved -= q`. | — |
 | `expired`/`rejected` | proveedor `approved` + verificación de snapshot OK (FR-051, FR-054) | `late_approved` | Sin cambio (ya `released`). `review_required`, `LATE_APPROVAL`, alerta. | **No** (FR-115). |
-| `expired`/`rejected` | proveedor `approved` + verificación de snapshot falla | `late_approved` | Sin cambio (ya `released`). `review_required`, `LATE_APPROVAL` + `AMOUNT_MISMATCH`/`CURRENCY_MISMATCH`/`REFERENCE_MISMATCH`. `issue_tickets` queda bloqueada. | **No**. |
-| `late_approved` | resolución `issue_tickets` (solo si B-08 lo permite) con capacidad disponible | `approved` | `sold += q` condicional (§4.8); `reservation_status` pasa a `converted`. | Se emiten `q`. |
+| `expired`/`rejected` | proveedor `approved` + verificación de snapshot falla | `late_approved` | Sin cambio (ya `released`). `review_required`, `LATE_APPROVAL` + `AMOUNT_MISMATCH`/`CURRENCY_MISMATCH`/`REFERENCE_MISMATCH`. La emisión no está habilitada (`issue_tickets`). | **No**. |
+| `late_approved` | resolución administrativa `close_review` (B-08 resuelta: no se emite) | sin cambio | Sin cambio de reserva ni capacidad (`released`). `review_required = false`, `review_resolved_at = now()`, `review_resolution = 'CLOSED'`, motivo obligatorio. | **No**; `issue_tickets` queda no habilitada (§4.8). |
 | `late_approved` | proveedor `refunded` | `refunded` | `refunded_amount = amount`, `refunded_at = now()`, `provider_status = 'refunded'`. Sin cambio de capacidad. Revisión cerrada automáticamente: `review_required = false`, `review_resolved_at = now()`, `review_resolution = 'LATE_REFUNDED'` (no hay tickets ni capacidad comprometida; `review_flags` se conserva como historial). | — |
 | `approved`/`partially_refunded` | proveedor devolución parcial | `partially_refunded` | `refunded_amount = refunded_amount + :provider_refunded_amount` (acumulativo), `refunded_at = now()`. **Abre revisión** (FR-116): `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'PARTIAL_REFUND'`, `review_resolved_at = NULL`, `review_resolution = NULL`. | Sin cambio automático. |
-| `approved`/`partially_refunded` | proveedor `refunded` | `refunded` | `refunded_amount = amount`, `refunded_at = now()`, `provider_status = 'refunded'`. **Abre revisión** (FR-116): `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'FULL_REFUND'`, `review_resolved_at = NULL`, `review_resolution = NULL`. Sin cambio de tickets mientras D-06 esté pendiente. | Sin cambio automático. |
+| `approved`/`partially_refunded` | proveedor `refunded` (devolución confirmada por el proveedor) | `refunded` | `refunded_amount = amount`, `refunded_at = now()`, `provider_status = 'refunded'`. **Devolución confirmada (D-06)**: cancela los tickets `active` de la compra y libera su capacidad —excepción explícita a B-04— de forma idempotente (§4.5). Abre revisión solo como registro: `review_required = true`, `review_reason = 'FULL_REFUND'`, `review_opened_at = COALESCE(review_opened_at, now())`. Los tickets `used` **no** se tocan (P-06). | Se cancelan los tickets `active`; su QR deja de ser válido. |
 | `approved`/`partially_refunded` | proveedor `in_mediation` | `in_mediation` | Sin cambio automático. `IN_MEDIATION`. Abre revisión: `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'IN_MEDIATION'`, `review_resolved_at = NULL`, `review_resolution = NULL`. | Sin cambio automático. |
 | `approved`/`partially_refunded`/`in_mediation` | proveedor `charged_back` | `charged_back` | `charged_back_at = now()`. `CHARGEBACK`. Abre revisión: `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'CHARGEBACK'`, `review_resolved_at = NULL`, `review_resolution = NULL`. | Sin cambio automático. |
 | `late_approved` | proveedor devolución parcial | `partially_refunded` | `refunded_amount = :provider_refunded_amount`, `refunded_at = now()`. `PARTIAL_REFUND`; **abre revisión** con `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'PARTIAL_REFUND'`, `review_resolved_at = NULL`, `review_resolution = NULL`. | **No**. |
-| `late_approved` | proveedor `in_mediation` o `charged_back` | `in_mediation` / `charged_back` | Sin cambio. `charged_back_at = now()` cuando corresponda; `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'IN_MEDIATION'` o `'CHARGEBACK'`, `review_resolved_at = NULL`, `review_resolution = NULL`; `issue_tickets` queda bloqueada. | **No**. |
+| `late_approved` | proveedor `in_mediation` o `charged_back` | `in_mediation` / `charged_back` | Sin cambio. `charged_back_at = now()` cuando corresponda; `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'IN_MEDIATION'` o `'CHARGEBACK'`, `review_resolved_at = NULL`, `review_resolution = NULL`; la emisión no está habilitada (`issue_tickets`). | **No**. |
 | Par (desde, hacia) no listado en esta tabla | cualquier evento verificado | sin cambio | `payment_events` registra el par, alerta y abre revisión `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'UNMAPPED_TRANSITION'`; `review_flags` acumula `{"code": "UNMAPPED_TRANSITION", "from": ":desde", "to": ":hacia"}`. | Sin cambio. |
-| `in_mediation` | proveedor `approved` (disputa resuelta a favor) | `approved` solo si `reservation_status = 'converted'` y hay tickets | Sin cambio de capacidad. `provider_status = 'approved'`; el pago vuelve a `approved` y se cierra la revisión de mediación (`review_required = false`, `review_resolved_at = now()`, `review_resolution = 'CLOSED'`). Si el origen es `late_approved` (sin tickets, `reservation_status = 'released'`), **se mantiene `late_approved`** con `provider_status = 'approved'`, `review_required = true` y `review_reason = 'LATE_APPROVAL'`; la emisión sigue sujeta a B-08 y `issue_tickets`. | Sin cambio. |
+| `in_mediation` | proveedor `approved` (disputa resuelta a favor) | `approved` solo si `reservation_status = 'converted'` y hay tickets | Sin cambio de capacidad. `provider_status = 'approved'`; el pago vuelve a `approved` y se cierra la revisión de mediación (`review_required = false`, `review_resolved_at = now()`, `review_resolution = 'CLOSED'`). Si el origen es `late_approved` (sin tickets, `reservation_status = 'released'`), **se mantiene `late_approved`** con `provider_status = 'approved'`, `review_required = true` y `review_reason = 'LATE_APPROVAL'`; `issue_tickets` no está habilitada (B-08 resuelta) y la revisión se cierra con `close_review`. | Sin cambio. |
 | `approved`/`partially_refunded`/`refunded`/`in_mediation`/`charged_back`/`late_approved` | proveedor `approved` con otro `merchant_payment_id` (cobro duplicado) | sin cambio | Sin cambio; `merchant_payment_id` original intacto y `provider_status` conserva el del pago original. El segundo cobro se registra en `payment_events` y se abre revisión `DUPLICATE_CHARGE` (no se sobrescribe un motivo previo). | No (la compra ya tiene sus tickets o su revisión). |
 | Cualquier estado con tickets | proveedor informa un estado "anterior" (por ejemplo `in_process` tras `approved`) | sin cambio | Sin cambio de estado. `PROVIDER_REGRESSION` **marca revisión** (FR-055): `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'PROVIDER_REGRESSION'`, `review_resolved_at = NULL`, `review_resolution = NULL`, y alerta. No cancela tickets ni libera capacidad. | Sin cambio. |
 
@@ -195,7 +199,7 @@ Los valores del proveedor deben confirmarse en la documentación oficial vigente
 - `rejected` es un estado **histórico** conservado por compatibilidad de mapeo; equivale a `expired` a efectos de pago tardío. Las compras nuevas no pasan a `rejected`: al vencer pasan a `expired`. Por eso el estado público `rejected` solo aparece en pagos legados y el MVP nunca lo produce (T046 prueba el mapeo con una fila legada).
 - `review_required` puede ser `true` en cualquier estado y **nunca habilita la emisión**.
 - `refunded`, `charged_back` y `expired` no son "terminales" respecto de la conciliación: el sistema sigue registrando cambios verificados del proveedor. Sí son terminales respecto de la emisión automática.
-- Mientras D-06 esté pendiente, los cambios post-aprobación no cancelan tickets ni liberan capacidad. La corrección manual usa §4.5 y T064.
+- Con D-06 y B-08 resueltas (2026-11-26): una devolución **confirmada** por el proveedor sí cancela tickets `active` y libera capacidad (§4.5); una devolución **no confirmada**, una mediación, un contracargo y un cobro tardío **no** cambian tickets ni capacidad. La corrección manual usa §4.5 y T064.
 
 **Índices**: INDEX `(event_id, status, created_at)`; INDEX `(reservation_status, expires_at)`; INDEX `(review_required, review_opened_at)`; UNIQUE `(idempotency_key)`; UNIQUE `(merchant_payment_id)`.
 
@@ -226,7 +230,9 @@ Los valores del proveedor deben confirmarse en la documentación oficial vigente
 
 **Coherencia**: `ticket.event_id = payment.event_id` (servicio y, si es viable, trigger; PostgreSQL no permite CHECK entre tablas).
 
-**Estados**: `active → used` (escaneo válido); `active → cancelled` y `used → cancelled` solo por corrección administrativa auditada (§4.5, T064) o por la política de D-06 una vez aprobada. No se permite volver a `active`.
+**Estados**: `active → used` (escaneo válido); `active → cancelled` por devolución **confirmada** por el proveedor (D-06, §4.5) y `active → cancelled` / `used → cancelled` solo por corrección administrativa auditada (§4.5, T064). No se permite volver a `active`.
+
+**Acceso (D-16)**: `access_token` **no vence por tiempo** mientras el evento esté vigente; sobrevive a una postergación hasta la nueva fecha. Deja de permitir el acceso después de la fecha definitiva del evento y cuando el ticket está `cancelled` (incluida la devolución confirmada). El instante exacto de corte posterior a la fecha definitiva es el pendiente P-04 (`decisions.md` §7) y no se inventa aquí.
 
 **Base nueva**: `tickets` se crea vacía; no hay backfill ni tickets históricos.
 
@@ -392,6 +398,9 @@ COMMIT;
 ```
 
 - Si la creación de la preferencia falla, el pago queda `pending`/`held`; un reintento con la misma `Idempotency-Key` intenta crear la preferencia de nuevo; si nadie reintenta, la reserva se libera al vencer.
+- **Reserva de 15 minutos (B-08)**: `:reservation_ttl` = 15 minutos. Si el pago no se completa en ese plazo, la compra vence (§4.4) y el comprador debe iniciar una compra nueva.
+- **Medios de pago (D-18)**: solo se habilitan medios de **acreditación inmediata**. La lista concreta depende de la verificación V-02/V-03 y no se fija en el modelo.
+- **Límite (D-17)**: el único límite es `max_tickets_per_purchase = 5` por compra; no hay límite acumulado por comprador ni por correo, ni verificación de identidad.
 
 ### 4.3 Procesamiento de un estado verificado del proveedor
 
@@ -415,8 +424,8 @@ caso approved y status IN ('pending','in_process'):
            review_resolved_at = NULL, review_resolution = NULL; COMMIT; fin.
   Cuando fallan varias verificaciones a la vez, `review_flags` contiene todos los
   motivos y `review_reason` guarda el primero por precedencia
-  REFERENCE_MISMATCH > AMOUNT_MISMATCH > CURRENCY_MISMATCH; `issue_tickets`
-  rechaza por la unión de `review_reason` y `review_flags`.
+  REFERENCE_MISMATCH > AMOUNT_MISMATCH > CURRENCY_MISMATCH; la emisión se rechaza
+  por la unión de `review_reason` y `review_flags`.
   UPDATE payments SET status = 'approved', reservation_status = 'converted',
          merchant_payment_id = :mp_id, approved_at = now(), provider_status = 'approved'
    WHERE id = :id AND reservation_status = 'held';
@@ -510,25 +519,51 @@ COMMIT;
 ```
 
 - La limpieza y el procesamiento del proveedor compiten por la misma fila y la misma condición `reservation_status = 'held'`: solo uno gana.
-- Si un pago aprobado llega después, se aplica `late_approved` (§4.3). **La expiración nunca impide detectar un cobro.**
+- Si un pago aprobado llega después, se aplica `late_approved` (§4.3). **La expiración nunca impide detectar un cobro**, pero la compra vencida **nunca** se aprueba normalmente ni emite tickets (B-08).
+- **Prevención (B-08)**: además de no aprobar por una notificación tardía, el sistema consulta el estado real del pago en el proveedor; ignorar la notificación no alcanza. En la medida que permita la integración, se impide completar un cobro asociado a una reserva vencida (la vigencia de la preferencia se alinea con `expires_at`, FR-118).
+- **Cobro confirmado sobre compra vencida (excepcional)**: queda `late_approved`, sin tickets, sin reocupar capacidad y sin segunda compra automática; el administrador gestiona la devolución, que se registra y sigue D-06.
 - La limpieza se ejecuta como comando idempotente (T022); su frecuencia es una decisión operativa (`operations.md` §6). Además, cada inicio de compra y cada procesamiento del proveedor aplican el vencimiento del pago que tocan.
 
 ### 4.5 Cambios posteriores a la aprobación (reembolsos, mediación, contracargos)
 
-**Mecanismo técnico (independiente de D-06)**: registrar el estado del proveedor (§3.3.2), `refunded_amount`, `refunded_at`, `charged_back_at`, `payment_events`, `review_required` con su motivo, `review_opened_at` y alerta (FR-116). Al reabrir una revisión se limpian `review_resolved_at` y `review_resolution`. **Mientras D-06 esté pendiente no se cancelan tickets ni se libera capacidad automáticamente.**
+**Política aprobada (D-06, 2026-11-26)**:
+
+| Situación | Devolución | Efecto en tickets/capacidad |
+|---|---|---|
+| Evento realizado | No por inasistencia; el comprador puede transferir o vender **fuera de la plataforma** (el sistema no implementa transferencia ni reventa). | Ninguno. |
+| Evento suspendido (`occurrence_status = 'suspended'`) | Solo si el comprador la solicita; solo entradas no utilizadas; **nunca** masiva ni automática. | Solo al confirmarse el reembolso. |
+| Evento postergado (`occurrence_status = 'postponed'`) | Las entradas siguen válidas para la nueva fecha; el comprador puede solicitar devolución. | Solo al confirmarse el reembolso. |
+| Devolución solicitada, **no confirmada** por el proveedor | En curso. | **Sin cambios**: el ticket sigue válido y la capacidad sigue ocupada. |
+| Devolución **confirmada** por el proveedor (`refunded`) | Completada. | Cancela los tickets `active`, invalida su QR y libera la capacidad (excepción explícita a B-04). |
+| Contracargo o disputa | Gestión **manual**; se registra y se alerta. | **Sin** cancelación ni liberación automática; se espera resolución confirmada. |
+
+**Mecanismo técnico**: registrar el estado del proveedor (§3.3.2), `refunded_amount`, `refunded_at`, `charged_back_at`, `payment_events`, `review_required` con su motivo, `review_opened_at` y alerta (FR-116). Al reabrir una revisión se limpian `review_resolved_at` y `review_resolution`. Las devoluciones duplicadas se evitan con idempotencia y con `payment_events` (`REFUND_REQUESTED`, `REFUND_DETECTED`, `REFUND_EFFECTS_APPLIED`).
+
+**Efectos de la devolución confirmada (idempotente)**:
+
+```sql
+BEGIN;
+SELECT * FROM payments WHERE id = :id FOR UPDATE;
+-- Solo si la devolución está confirmada (provider_status = 'refunded' o REFUND_DETECTED)
+-- y no existe aún payment_events reason = 'REFUND_EFFECTS_APPLIED' para este pago.
+UPDATE tickets
+SET status = 'cancelled', cancellation_reason = 'REFUND_CONFIRMED',
+    cancelled_at = now(), capacity_released = true
+WHERE payment_id = :id AND status = 'active';
+-- :n = rowcount
+UPDATE events SET sold_quantity = sold_quantity - :n
+WHERE id = :event_id AND sold_quantity >= :n;
+-- rowcount = 0 -> ROLLBACK e incidente crítico de contadores
+INSERT INTO payment_events (payment_id, from_status = status, to_status = status,
+       source = :source, reason = 'REFUND_EFFECTS_APPLIED');
+COMMIT;
+```
+
+Los tickets `used` **no** se cancelan aquí (pendiente P-06). Una devolución **parcial** no está definida (P-01) y sigue en revisión manual.
 
 **Corrección manual (T064)**: un administrador puede cancelar tickets de una compra con `reason` obligatorio y una decisión explícita por ticket: `release_capacity = true|false`. En la misma transacción: `UPDATE tickets SET status = 'cancelled', cancellation_reason = :reason, cancelled_at = now() WHERE id = :ticket_id AND payment_id = :payment_id AND status <> 'cancelled'`; solo si rowcount = 1 se registra `capacity_released = :release_capacity` y, cuando `release_capacity = true`, se deriva `:e = (SELECT event_id FROM tickets WHERE id = :ticket_id)` y se ejecuta `UPDATE events SET sold_quantity = sold_quantity - 1 WHERE id = :e AND sold_quantity >= 1` (rowcount = 0 → rollback e incidente). Un ticket `used` puede cancelarse (corrección) pero el administrador decide si libera capacidad. Todo se audita.
 
-**Opciones para D-06 (decisión del propietario)**:
-
-| Opción | Reembolso total sin uso | Reembolso total con uso | Reembolso parcial | Mediación | Contracargo |
-|---|---|---|---|---|---|
-| A | Cancelar todos y liberar | Revisión manual | Revisión manual | Revisión manual | Revisión manual |
-| B | Cancelar `active` y liberar | Cancelar `active` y liberar; `used` sin cambio | Revisión manual | Revisión manual | Cancelar `active` |
-| C | Cancelar sin liberar | Revisión manual | Revisión manual | Revisión manual | Revisión manual |
-| D | Revisión manual en todos los casos | | | | |
-
-Hasta la decisión rige el comportamiento seguro, que coincide con D en la práctica (todo pasa por revisión manual).
+**Pendientes derivados (no decididos)**: devolución parcial (P-01), evento `sales_status = 'cancelled'` (P-02), canal de solicitud del comprador (P-03) y devolución confirmada con entradas ya utilizadas (P-06). Ver `decisions.md` §7.
 
 ### 4.6 Validación de QR
 
@@ -561,12 +596,11 @@ Endpoint `POST /v1/admin/payments/{id}/review` (contratos §3.5). Acciones:
 | Acción | Precondición | Efecto | Bloqueada por |
 |---|---|---|---|
 | `annotate` | `review_required = true` | Agrega motivo; no cambia estado. | — |
-| `mark_refund_requested` | Primero: si ya existe `REFUND_REQUESTED` sin `REFUND_DETECTED` posterior → `200 {"changed": false}`. Si no: `late_approved` o post-aprobación | Registra que el propietario inició una devolución en el proveedor; la devolución real se detecta por webhook/reconciliación. Bajo el lock del pago inserta `payment_events` con `reason = 'REFUND_REQUESTED'`; el webhook que informa la devolución inserta `REFUND_DETECTED` y acumula `refunded_amount`/`refunded_at`. | D-06 para post-aprobación con tickets; no bloqueada para `late_approved` sin tickets (es un registro, no una política). |
-| `issue_tickets` | `late_approved`, `review_required = true`, sin `DUPLICATE_CHARGE` y sin `*_MISMATCH`, con `reason` no vacío | Bloquea la fila (`SELECT status, review_required, review_reason, review_flags, review_resolution, event_id, quantity FROM payments WHERE id = :id FOR UPDATE`) y decide con `motivos = review_flags || jsonb_build_array(jsonb_build_object('code', review_reason))`: si existe `motivos` con `code = 'DUPLICATE_CHARGE'` → `409 DUPLICATE_CHARGE_UNRESOLVED`; si existe `motivos` con `code` en (`AMOUNT_MISMATCH`, `CURRENCY_MISMATCH`, `REFERENCE_MISMATCH`) → `422 PAYMENT_VERIFICATION_FAILED` (sin emitir); `reason` vacío → `400 MISSING_REASON`; ya emitido (`status='approved'` y `review_resolution='ISSUED'`) → `200 {"changed": false}`; revisión cerrada sin emisión (`status='late_approved'` y `review_required=false`) → `409 PAYMENT_STATE_CONFLICT`; cualquier otro estado → `409 PAYMENT_STATE_CONFLICT`. Si procede: `UPDATE payments SET status = 'approved', approved_at = now(), provider_status = 'approved' WHERE id = :id AND status = 'late_approved' AND review_required`; rowcount = 0 → una relectura y las reglas anteriores. Luego `UPDATE events SET sold_quantity = sold_quantity + :q WHERE id = :e AND capacity IS NOT NULL AND reserved_quantity + sold_quantity + :q <= capacity`, con `:e = event_id` y `:q = quantity` leídos de la fila bloqueada; rowcount = 0 → rollback de esta transacción y, en una transacción nueva, `UPDATE payments SET review_reason = 'CAPACITY_UNAVAILABLE'` → `409 CAPACITY_EXCEEDED` (el pago sigue en revisión). Si OK: `reservation_status = 'converted'`, `review_required = false`, `review_resolved_at = now()`, `review_resolution = 'ISSUED'`, emite tickets y outbox. | **B-08** (mientras esté abierta → `409 REVIEW_POLICY_PENDING`). |
-| `issue_tickets` | `late_approved` con `review_required = true` y verificación fallida | `422 PAYMENT_VERIFICATION_FAILED`; el pago sigue en revisión y no se emite. | `close_review` como única salida (con motivo). |
+| `mark_refund_requested` | Primero: si ya existe `REFUND_REQUESTED` sin `REFUND_DETECTED` posterior → `200 {"changed": false}`. Si no: `late_approved`, o post-aprobación con `occurrence_status IN ('suspended','postponed')` y sin tickets `used` | Registra que el propietario inició una devolución en el proveedor; la devolución real se detecta por webhook/reconciliación. Bajo el lock del pago inserta `payment_events` con `reason = 'REFUND_REQUESTED'`; el webhook que informa la devolución inserta `REFUND_DETECTED` y acumula `refunded_amount`/`refunded_at`. No cancela tickets ni libera capacidad todavía (D-06). Si el evento no está suspendido/postergado o hay tickets `used` → `409 PAYMENT_STATE_CONFLICT`. | — (habilitada por D-06). |
+| `issue_tickets` | — | **No habilitada.** Responde siempre `409 PAYMENT_STATE_CONFLICT`; no emite tickets ni modifica capacidad. B-08 resuelta **no** autoriza la emisión tardía. | **B-08 resuelta (acción no disponible).** |
 | `close_review` | Primero: si ya está cerrada (`review_required = false` y `review_resolution IS NOT NULL`) → `200 {"changed": false}`; si está emitida (`ISSUED`) → `409 PAYMENT_STATE_CONFLICT`. Si no: `review_required = true` y sin `DUPLICATE_CHARGE` pendiente | `review_required = false`, `review_resolved_at = now()`, `review_resolution = 'CLOSED'`, motivo obligatorio. Si el cobro duplicado sigue sin resolver → `409 DUPLICATE_CHARGE_UNRESOLVED`. | — |
 
-Son idempotentes por estado las acciones con transición: repetir `issue_tickets`, `close_review` o `mark_refund_requested` ya aplicados responde `200` con `changed: false` y no produce efecto adicional; `409 PAYMENT_STATE_CONFLICT` solo cuando el estado no admite la acción. `annotate` **no** es idempotente: agrega una fila en `payment_events` por llamada y no devuelve `changed: false`. Todas quedan auditadas.
+Son idempotentes por estado las acciones con transición: repetir `close_review` o `mark_refund_requested` ya aplicados responde `200` con `changed: false` y no produce efecto adicional; `409 PAYMENT_STATE_CONFLICT` solo cuando el estado no admite la acción. `issue_tickets` **no está habilitada** y siempre responde `409 PAYMENT_STATE_CONFLICT` (B-08 resuelta). `annotate` **no** es idempotente: agrega una fila en `payment_events` por llamada y no devuelve `changed: false`. Todas quedan auditadas.
 
 Un `review_reason = DUPLICATE_CHARGE` no habilita `issue_tickets` (la compra ya tiene sus tickets): la revisión se cierra con `close_review` una vez devuelto el segundo cobro en el proveedor. **Marca de resolución**: cuando el webhook informa un `refunded` cuyo `merchant_payment_id` coincide con el de un `payment_events` marcado `DUPLICATE_CHARGE` sin un `DUPLICATE_CHARGE_RESOLVED` posterior, inserta `payment_events` con `reason = 'DUPLICATE_CHARGE_RESOLVED'`. `close_review` considera pendiente el duplicado si existe `DUPLICATE_CHARGE` sin `DUPLICATE_CHARGE_RESOLVED` posterior; el cierre se audita con el `merchant_payment_id` duplicado como referencia.
 
@@ -589,21 +623,22 @@ La recuperación **no depende** de que el proveedor reintente: las notificacione
 2. `reserved_quantity + sold_quantity <= capacity` cuando `capacity` no es nula.
 3. `capacity IS NULL` impide iniciar compras.
 4. `payments.amount = unit_price * quantity = subtotal_amount`.
-5. `reservation_status` sigue exactamente estas transiciones: `held → converted` (§4.3), `held → released` (§4.4) y `released → converted` (solo `issue_tickets`, §4.8). `converted` es terminal y no existe `converted → released` ni ninguna otra transición. Una compra cambia dos veces solo por la ruta excepcional `held → released → converted`; ninguna de esas transiciones se repite.
+5. `reservation_status` sigue exactamente estas transiciones: `held → converted` (§4.3) y `held → released` (§4.4). Ambas son terminales; no existe `converted → released`, `released → converted` ni ninguna otra transición (`released → converted` solo era posible con `issue_tickets`, que no está habilitada por B-08). Ninguna transición se repite.
 6. `events.reserved_quantity` = suma de `quantity` de pagos con `reservation_status = 'held'` del evento.
-7. Solo hay tickets para pagos que alguna vez alcanzaron `approved` por §4.3 o §4.8. Un pago `late_approved`, `pending`, `in_process`, `expired` o `rejected` tiene cero tickets.
+7. Solo hay tickets para pagos que alcanzaron `approved` por §4.3. Un pago `late_approved`, `pending`, `in_process`, `expired` o `rejected` tiene cero tickets.
 8. La cantidad de tickets de un pago con tickets es igual a `payments.quantity`.
 9. Cada ticket pertenece a un pago y a un evento coherentes; secuencia única por pago.
 10. Un ticket no vuelve a `active`.
 11. Un ticket `cancelled` no se valida.
 12. `review_required` puede ser `true` en cualquier estado y nunca habilita la emisión.
-13. Mientras D-06 esté pendiente, ningún cambio del proveedor cancela tickets ni libera capacidad automáticamente.
+13. Una devolución **confirmada** por el proveedor cancela los tickets `active` y libera su capacidad exactamente una vez (idempotente, §4.5). Ningún otro cambio del proveedor —devolución parcial, mediación, contracargo o cobro tardío— cancela tickets ni libera capacidad automáticamente.
 14. `events.sold_quantity` = tickets `active` + tickets `used` + tickets `cancelled` con `capacity_released = false`, por evento.
 15. Todo cambio de `events.capacity` queda registrado en `event_audit_log` y respeta la invariante 2.
 16. `payments.status` y `tickets.status` tienen la misma representación en modelo, esquema y migraciones.
 17. No se eliminan físicamente las entidades con historial; todas las FKs usan `RESTRICT`.
 18. `email_outbox`: una fila por `(payment_id, template)`; `sending` siempre tiene `locked_until`.
 19. `webhook_events.result = 'processed'` implica que los cambios de negocio de esa notificación se confirmaron.
+20. Los efectos de una devolución confirmada se registran una sola vez (`REFUND_EFFECTS_APPLIED`) y no se aplican a tickets `used`.
 
 ## 6. Esquema inicial (base nueva)
 
@@ -612,7 +647,7 @@ La recuperación **no depende** de que el proveedor reintente: las notificacione
 La base de datos es **nueva**: no hay migración de datos del proyecto original, no hay renombrados ni backfill (D-10, D-13).
 
 1. Verificar `alembic heads` (una sola) y que la base esté vacía (T004). Si hay datos o varias cabezas, abortar.
-2. Crear `events` con §3.1 completo, incluida `capacity` nullable y todos sus CHECK.
+2. Crear `events` con §3.1 completo, incluida `capacity` nullable, `occurrence_status` (default `scheduled`) y todos sus CHECK.
 3. Crear `payments` (§3.3, sin columnas de promociones), `tickets` (§3.4), `webhook_events` (§3.5), `email_outbox` (§3.6), `payment_events` (§3.7) y `event_audit_log` (§3.8).
 4. Todas las FKs con `ON DELETE RESTRICT`; crear los UNIQUE e índices de §3.
 5. `payments.status`: una sola representación en modelo, esquema y migración (`VARCHAR(24)` + CHECK recomendado). Verificar el tipo real en PostgreSQL (T004, T014).
@@ -655,6 +690,20 @@ SELECT id, status, review_reason, review_opened_at FROM payments
 WHERE review_required ORDER BY review_opened_at;
 ```
 
+### Devoluciones solicitadas sin confirmar
+
+```sql
+SELECT p.id, p.status, p.refunded_amount, p.review_reason
+FROM payments p
+WHERE EXISTS (SELECT 1 FROM payment_events e
+              WHERE e.payment_id = p.id AND e.reason = 'REFUND_REQUESTED')
+  AND NOT EXISTS (SELECT 1 FROM payment_events e
+                  WHERE e.payment_id = p.id AND e.reason = 'REFUND_DETECTED')
+ORDER BY p.updated_at;
+```
+
+Mientras la devolución no esté confirmada, los tickets siguen `active` y la capacidad sigue ocupada (D-06).
+
 ### Compradores (panel administrativo, FR-127)
 
 ```sql
@@ -687,4 +736,4 @@ La API devuelve `buyer_email_masked` por defecto (FR-128). Con `reveal_email=tru
 3. ¿Hace falta una restricción entre tablas para `ticket.event_id = payment.event_id` o alcanza la verificación en el servicio?
 4. ¿Es correcto que `webhook_events` no sea la garantía de idempotencia y que los estados `error`/`processing` se reprocesen?
 5. ¿El lease del outbox y la semántica "al menos una vez" son aceptables?
-6. Decisiones del propietario reflejadas como pendientes: D-06 (§4.5), B-08 (§4.8), D-18 (§4.2, FR-118). D-10, D-11 y D-13 están resueltas: base nueva sin importación, proyecto original intacto y credencial administrativa única (§3.9).
+6. Decisiones del propietario: D-06, D-16, D-17, D-18 y B-08 están **resueltas** (2026-11-26) y reflejadas aquí (§3.1, §3.4, §4.2, §4.5, §4.8). Quedan los pendientes derivados de `decisions.md` §7 (P-01..P-07), que no se resuelven en este modelo. D-10, D-11 y D-13 están resueltas: base nueva sin importación, proyecto original intacto y credencial administrativa única (§3.9).
