@@ -25,6 +25,26 @@ def app_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
+def payment_provider_factory(request: Request):
+    """Callable returning the payment provider; tests set ``app.state.payment_provider``."""
+    from ..services.mercadopago import ProviderError, provider_from_settings
+
+    def factory():
+        provider = getattr(request.app.state, "payment_provider", None)
+        if provider is not None:
+            return provider
+        try:
+            provider = provider_from_settings(request.app.state.settings)
+        except ProviderError:
+            raise ApiError(
+                "PAYMENT_PROVIDER_ERROR", 502, "The payment provider is not configured"
+            ) from None
+        request.app.state.payment_provider = provider
+        return provider
+
+    return factory
+
+
 @dataclass(frozen=True)
 class AdminPrincipal:
     actor_label: str

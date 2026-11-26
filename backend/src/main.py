@@ -9,7 +9,7 @@ from __future__ import annotations
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import admin_events, admin_session, health, public_events
+from .api import admin_events, admin_session, health, payments, public_events, tickets, webhooks
 from .api.errors import register_error_handlers
 from .config import Settings, get_settings
 
@@ -44,6 +44,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(public_events.router)
     app.include_router(admin_session.router)
     app.include_router(admin_events.router)
+    app.include_router(payments.router)
+    app.include_router(webhooks.router)
+    app.include_router(tickets.router)
     return app
 
 

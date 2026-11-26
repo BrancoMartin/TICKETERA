@@ -153,3 +153,112 @@ def admin(admin_client):
     )
     assert response.status_code == 200, response.text
     return admin_client
+
+
+# --- Payment provider (no network). Every value below is TEST DATA. --------------------
+
+WEBHOOK_TEST_SECRET = "synthetic-webhook-secret-0123456789"
+
+
+class FakeProvider:
+    """In-memory Mercado Pago stand-in: preferences and payments by id."""
+
+    def __init__(self) -> None:
+        self.payments: dict = {}
+        self.preferences: list = []
+        self.fail_preference = False
+        self.fail_lookup = False
+
+    def checkout_url(self, preference_id: str) -> str:
+        return f"https://checkout.test.invalid/redirect?pref_id={preference_id}"
+
+    def create_preference(self, request):
+        from src.services.mercadopago import CreatedPreference, ProviderError
+
+        if self.fail_preference:
+            raise ProviderError("down")
+        self.preferences.append(request)
+        preference_id = f"pref-{len(self.preferences)}"
+        return CreatedPreference(id=preference_id, checkout_url=self.checkout_url(preference_id))
+
+    def set_payment(self, payment_id: str, status: str, external_reference, amount, **extra):
+        from decimal import Decimal
+
+        from src.services.mercadopago import ProviderPayment
+
+        self.payments[payment_id] = ProviderPayment(
+            id=payment_id,
+            status=status,
+            external_reference=str(external_reference) if external_reference else None,
+            transaction_amount=Decimal(str(amount)) if amount is not None else None,
+            currency_id=extra.get("currency_id", "ARS"),
+            transaction_amount_refunded=Decimal(str(extra.get("refunded", "0"))),
+        )
+        return self.payments[payment_id]
+
+    def get_payment(self, provider_payment_id: str):
+        from src.services.mercadopago import ProviderError, ProviderNotFound
+
+        if self.fail_lookup:
+            raise ProviderError("down")
+        if provider_payment_id not in self.payments:
+            raise ProviderNotFound("missing")
+        return self.payments[provider_payment_id]
+
+    def search_payments(self, external_reference: str):
+        if self.fail_lookup:
+            from src.services.mercadopago import ProviderError
+
+            raise ProviderError("down")
+        return [p for p in self.payments.values() if p.external_reference == external_reference]
+
+
+@pytest.fixture
+def fake_provider() -> FakeProvider:
+    return FakeProvider()
+
+
+@pytest.fixture
+def shop_settings(admin_credential_hash: str):
+    from src.config import Settings
+
+    return Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        APP_ENV="test",
+        DATABASE_URL=TEST_DATABASE_URL,
+        BACKEND_PUBLIC_URL="https://api.test.invalid",
+        FRONTEND_PUBLIC_URL="https://shop.test.invalid",
+        MERCADO_PAGO_WEBHOOK_SECRET=WEBHOOK_TEST_SECRET,
+        ADMIN_USER=ADMIN_TEST_USER,
+        ADMIN_CREDENTIAL_HASH=admin_credential_hash,
+        SCANNER_SECRET=SCANNER_TEST_SECRET,
+    )
+
+
+@pytest.fixture
+def shop(migrated_engine: Engine, db_session: Session, shop_settings, fake_provider):
+    """HTTPS client with the fake payment provider and a webhook secret."""
+    from fastapi.testclient import TestClient
+
+    from src.database import get_db
+    from src.main import create_app
+
+    app = create_app(shop_settings)
+    app.state.payment_provider = fake_provider
+
+    def _override_get_db() -> Iterator[Session]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_get_db
+    with TestClient(app, base_url="https://testserver", raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def on_sale_event(db_session: Session):
+    from factories import make_event
+
+    event = make_event(is_published=True, sales_status="on_sale", capacity=10, max_tickets_per_purchase=5)
+    db_session.add(event)
+    db_session.commit()
+    return event

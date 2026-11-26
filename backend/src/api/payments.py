@@ -1,0 +1,63 @@
+"""Public purchase routes (contracts.md §3.1, §3.2; T033, T034, T046)."""
+
+from __future__ import annotations
+
+import json
+import uuid
+
+from fastapi import APIRouter, Depends, Header, Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..config import Settings
+from ..database import get_db
+from ..models import Payment
+from ..services.catalog import not_found
+from ..services.payment_status import status_view
+from ..services.purchase import start_purchase
+from .deps import app_settings, payment_provider_factory
+from .errors import ApiError
+
+router = APIRouter(prefix="/v1/payments", tags=["payments"])
+
+
+@router.post("/start")
+async def start(
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(app_settings),
+    provider_factory=Depends(payment_provider_factory),
+) -> dict:
+    raw = await request.body()
+    try:
+        body = json.loads(raw or b"null")
+    except ValueError:
+        raise ApiError("BAD_REQUEST", 400, "The request body is not valid JSON") from None
+    return start_purchase(
+        db, settings, _LazyProvider(provider_factory), body=body, idempotency_key=idempotency_key
+    )
+
+
+class _LazyProvider:
+    """Resolve the provider only when a preference is actually needed."""
+
+    def __init__(self, factory) -> None:
+        self._factory = factory
+
+    def __getattr__(self, name: str):
+        return getattr(self._factory(), name)
+
+
+@router.get("/{payment_id}/status")
+def payment_status(payment_id: str, db: Session = Depends(get_db)) -> dict:
+    try:
+        parsed = uuid.UUID(payment_id)
+    except ValueError:
+        raise ApiError("BAD_REQUEST", 400, "Invalid payment id") from None
+    payment = db.scalars(
+        select(Payment).where(Payment.id == parsed).execution_options(populate_existing=True)
+    ).first()
+    if payment is None:
+        raise not_found()
+    return status_view(db, payment)
