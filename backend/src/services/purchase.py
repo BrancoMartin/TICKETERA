@@ -34,7 +34,12 @@ from ..schemas import format_money
 from .capacity import reserve_capacity
 from .catalog import get_public_event, not_found
 from .expiry import expire_payment
-from .mercadopago import PaymentProvider, PreferenceRequest, ProviderError, excluded_payment_types
+from .mercadopago import (
+    PaymentProvider,
+    PreferenceRequest,
+    ProviderError,
+    excluded_payment_types,
+)
 from .pricing import calculate_price, validate_quantity
 
 logger = logging.getLogger(__name__)

@@ -10,10 +10,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
+from conftest import WEBHOOK_TEST_SECRET
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from conftest import WEBHOOK_TEST_SECRET
 from src.models import EmailOutbox, Event, Payment, PaymentEvent, Ticket, WebhookEvent
 from src.services.outbox import send_pending
 from src.services.webhooks import sign
@@ -65,6 +65,46 @@ def test_invalid_signature_is_rejected(shop, on_sale_event, fake_provider):
     response = deliver(shop, "mp-1", secret="wrong-secret")
     assert response.status_code == 400
     assert response.json()["code"] == "INVALID_SIGNATURE"
+
+
+def test_missing_request_id_is_rejected(shop, db_session, on_sale_event, fake_provider):
+    # contracts.md §4.1: x-request-id is mandatory unless profile local with an empty secret.
+    payment_id = start(shop, on_sale_event)
+    fake_provider.set_payment("mp-1", "approved", payment_id, "2000.00")
+    ts = "1700000000"
+    signature = sign(WEBHOOK_TEST_SECRET, "mp-1", None, ts)  # manifest without request-id
+    response = shop.post(
+        f"{WEBHOOK}?data.id=mp-1&type=payment",
+        json={"id": str(uuid.uuid4()), "type": "payment", "data": {"id": "mp-1"}},
+        headers={"x-signature": f"ts={ts},v1={signature}"},
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_SIGNATURE"
+    assert reload(db_session, payment_id).status == "pending"
+    assert tickets_of(db_session, payment_id) == []
+    assert db_session.scalar(select(func.count()).select_from(WebhookEvent)) == 0
+
+
+def test_missing_or_malformed_signature_is_rejected(shop, db_session, on_sale_event, fake_provider):
+    payment_id = start(shop, on_sale_event)
+    fake_provider.set_payment("mp-1", "approved", payment_id, "2000.00")
+    body = {"id": str(uuid.uuid4()), "type": "payment", "data": {"id": "mp-1"}}
+    for headers in ({"x-request-id": "r-1"}, {"x-signature": "garbage", "x-request-id": "r-1"}):
+        response = shop.post(f"{WEBHOOK}?data.id=mp-1&type=payment", json=body, headers=headers)
+        assert response.status_code == 400
+        assert response.json()["code"] == "INVALID_SIGNATURE"
+    assert tickets_of(db_session, payment_id) == []
+    assert db_session.scalar(select(func.count()).select_from(WebhookEvent)) == 0
+
+
+def test_issue_tickets_called_twice_never_duplicates(shop, db_session, on_sale_event):
+    from src.services.issuance import issue_tickets
+
+    payment_id = start(shop, on_sale_event, quantity=3)
+    payment = db_session.get(Payment, payment_id)
+    assert issue_tickets(db_session, payment) == 3
+    assert issue_tickets(db_session, payment) == 0
+    assert [t.ticket_sequence for t in tickets_of(db_session, payment_id)] == [1, 2, 3]
 
 
 def test_approved_webhook_issues_tickets_once(shop, db_session, on_sale_event, fake_provider):

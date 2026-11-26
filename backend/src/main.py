@@ -9,7 +9,15 @@ from __future__ import annotations
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import admin_events, admin_session, health, payments, public_events, tickets, webhooks
+from .api import (
+    admin_events,
+    admin_session,
+    health,
+    payments,
+    public_events,
+    tickets,
+    webhooks,
+)
 from .api.errors import register_error_handlers
 from .config import Settings, get_settings
 

@@ -109,6 +109,9 @@ def verify_signature(
         raise InvalidSignature("secret not configured")
     if not signature_header:
         raise InvalidSignature("missing signature")
+    if not request_id:
+        # contracts.md §4.1: x-request-id is mandatory whenever the signature is checked.
+        raise InvalidSignature("missing request id")
     parts = _parse_signature_header(signature_header)
     ts, received = parts.get("ts"), parts.get("v1")
     if not ts or not received:
@@ -219,7 +222,7 @@ def handle_webhook(
         result = process_provider_payment(db, settings, provider_payment, source="webhook")
         _mark(db, webhook_id, result.outcome, external_reference=provider_payment.external_reference)
         db.commit()
-    except Exception:  # noqa: BLE001 - any business failure leaves the notification reprocessable
+    except Exception:
         db.rollback()
         logger.exception("Webhook processing failed: webhook_id=%s", webhook_id)
         _mark(

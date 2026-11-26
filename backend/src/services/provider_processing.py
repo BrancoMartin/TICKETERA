@@ -113,8 +113,8 @@ def _open_review(reason: str, *, now: datetime, payment: Payment, keep_reason: b
 
 def _effective_status(provider: ProviderPayment, payment: Payment) -> str:
     status = provider.status
-    refunded = provider.transaction_amount_refunded or Decimal("0")
-    if status == "approved" and Decimal("0") < refunded < Decimal(payment.amount):
+    refunded = provider.transaction_amount_refunded or Decimal(0)
+    if status == "approved" and Decimal(0) < refunded < Decimal(payment.amount):
         return PARTIAL_REFUND
     return status
 
@@ -492,7 +492,7 @@ class _Context:
         )
 
     def _refund_total(self) -> Decimal:
-        refunded = self.provider.transaction_amount_refunded or Decimal("0")
+        refunded = self.provider.transaction_amount_refunded or Decimal(0)
         return min(max(refunded, Decimal(self.payment.refunded_amount)), Decimal(self.payment.amount))
 
     def partial_refund(self) -> bool:

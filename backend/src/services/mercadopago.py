@@ -60,7 +60,7 @@ class ProviderPayment:
     external_reference: str | None
     transaction_amount: Decimal | None
     currency_id: str | None
-    transaction_amount_refunded: Decimal = Decimal("0")
+    transaction_amount_refunded: Decimal = Decimal(0)
     status_detail: str | None = None
 
     @classmethod
@@ -75,7 +75,7 @@ class ProviderPayment:
             transaction_amount=_decimal(data.get("transaction_amount")),
             currency_id=data.get("currency_id"),
             transaction_amount_refunded=_decimal(data.get("transaction_amount_refunded"))
-            or Decimal("0"),
+            or Decimal(0),
         )
 
 

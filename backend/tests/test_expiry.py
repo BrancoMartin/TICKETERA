@@ -15,7 +15,7 @@ from factories import make_event, make_payment
 from sqlalchemy import func, select
 
 from src.api.errors import ApiError
-from src.models import Event, Payment, PaymentEvent, Ticket
+from src.models import Event, PaymentEvent, Ticket
 from src.services.capacity import reserve_capacity
 from src.services.expiry import expire_payment
 

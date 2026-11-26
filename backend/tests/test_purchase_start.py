@@ -5,9 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from factories import make_event
 from sqlalchemy import select
 
-from factories import make_event
 from src.models import Event, Payment
 
 START = "/v1/payments/start"
