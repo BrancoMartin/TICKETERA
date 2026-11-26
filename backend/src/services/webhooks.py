@@ -151,6 +151,11 @@ _REGISTER_SQL = text(
 )
 
 
+def mark_processing(db: Session, webhook_id: Any) -> None:
+    """Mark a registered notification ``processing`` (caller commits)."""
+    _mark(db, webhook_id, "processing")
+
+
 def _mark(db: Session, webhook_id: Any, result: str, **values: Any) -> None:
     db.execute(
         text(
@@ -204,7 +209,23 @@ def handle_webhook(
 
     _mark(db, webhook_id, "processing")
     db.commit()
+    return process_notification(db, settings, provider_factory, webhook_id=webhook_id, data_id=data_id)
 
+
+def process_notification(
+    db: Session,
+    settings: Settings,
+    provider_factory: Callable[[], PaymentProvider],
+    *,
+    webhook_id: Any,
+    data_id: str,
+    source: str = "webhook",
+) -> WebhookOutcome:
+    """Steps 5-8 of §4.9 for a registered notification already marked ``processing``.
+
+    Shared by the webhook route and the reconciliation sweep (T049), which reprocesses
+    notifications left in ``error`` (FR-117, FR-119).
+    """
     try:
         provider_payment = provider_factory().get_payment(data_id)
     except ProviderNotFound:
@@ -219,7 +240,7 @@ def handle_webhook(
         return WebhookOutcome(500, {"error": "Error al procesar", "code": "INTERNAL_ERROR"})
 
     try:
-        result = process_provider_payment(db, settings, provider_payment, source="webhook")
+        result = process_provider_payment(db, settings, provider_payment, source=source)
         _mark(db, webhook_id, result.outcome, external_reference=provider_payment.external_reference)
         db.commit()
     except Exception:

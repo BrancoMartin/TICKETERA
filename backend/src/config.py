@@ -160,6 +160,9 @@ class Settings(BaseSettings):
     RESERVATION_TTL_MINUTES: int = Field(default=15, ge=1)
     # Default applied to new events; each event stores its own limit (1..20).
     MAX_TICKETS_PER_PURCHASE: int = Field(default=5, ge=1, le=20)
+    # Reconciliation sweep window (FR-119, operations.md §2.2). Technical default: the
+    # reservation lasts 15 minutes and only immediate-credit methods are enabled (D-18).
+    RECONCILIATION_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
 
     # Scanner (post-MVP, D-20): never required while the scanner is disabled.
     SCANNER_SECRET: SecretStr | None = None
