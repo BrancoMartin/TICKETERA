@@ -47,13 +47,23 @@ def get_public_event(db: Session, slug: str) -> Event:
     return event
 
 
-def get_single_published_event(db: Session) -> Event | None:
-    """The MVP has at most one published event (``ux_events_single_published``)."""
-    return db.scalars(
+def list_public_events(
+    db: Session, *, limit: int, offset: int, sales_status: str | None = None
+) -> tuple[list[Event], int]:
+    """Published events ordered by date (contracts.md §2.1; T080)."""
+    conditions = [Event.is_published.is_(True)]
+    if sales_status is not None:
+        conditions.append(Event.sales_status == sales_status)
+    total = db.scalar(select(func.count()).select_from(Event).where(*conditions)) or 0
+    items = db.scalars(
         select(Event)
-        .where(Event.is_published.is_(True))
+        .where(*conditions)
+        .order_by(Event.event_date.asc().nulls_last(), Event.start_time.asc().nulls_last(), Event.slug)
+        .limit(limit)
+        .offset(offset)
         .execution_options(populate_existing=True)
-    ).first()
+    ).all()
+    return list(items), total
 
 
 def get_admin_event(db: Session, slug: str, *, for_update: bool = False) -> Event:
@@ -100,6 +110,14 @@ def public_theme(theme_config: dict[str, Any] | None) -> dict[str, Any] | None:
         return None
     theme = {key: theme_config[key] for key in THEME_KEYS if key in theme_config}
     return theme or None
+
+
+def public_event_summary(event: Event) -> dict[str, Any]:
+    """Listing fields of contracts.md §2.1 (no description, theme nor terms)."""
+    view = public_event_view(event)
+    for key in ("description", "theme", "terms_text"):
+        view.pop(key)
+    return view
 
 
 def public_event_view(event: Event) -> dict[str, Any]:

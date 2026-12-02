@@ -50,10 +50,11 @@ def _public_tables(engine: Engine) -> set[str]:
 def test_migrations_have_a_single_head() -> None:
     script = ScriptDirectory.from_config(alembic_config(TEST_DATABASE_URL))
     heads = script.get_heads()
-    assert heads == ["0001"]
+    assert heads == ["0002"]
     revisions = list(script.walk_revisions())
-    assert [rev.revision for rev in revisions] == ["0001"]
-    assert revisions[0].down_revision is None
+    assert [rev.revision for rev in revisions] == ["0002", "0001"]
+    assert revisions[0].down_revision == "0001"
+    assert revisions[1].down_revision is None
 
 
 def test_upgrade_downgrade_upgrade_on_scratch_database(scratch_database_url: str) -> None:
@@ -63,7 +64,7 @@ def test_upgrade_downgrade_upgrade_on_scratch_database(scratch_database_url: str
         command.upgrade(config, "head")
         assert _public_tables(engine) == EXPECTED_TABLES | {"alembic_version"}
         with engine.connect() as conn:
-            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0001"
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
             # The new database starts empty: no seed, no imported data.
             for table in EXPECTED_TABLES:
                 assert conn.scalar(text(f"SELECT count(*) FROM {table}")) == 0
@@ -186,9 +187,8 @@ def test_search_extensions_function_and_indexes_exist(migrated_engine: Engine) -
     assert "lower(immutable_unaccent((buyer_name)::text))" in name_index
     assert "USING gin" in lastname_index and "gin_trgm_ops" in lastname_index
     assert "lower(immutable_unaccent((buyer_lastname)::text))" in lastname_index
-    single = indexes["ux_events_single_published"]
-    assert single.startswith("CREATE UNIQUE INDEX ux_events_single_published")
-    assert "((true))" in single and "WHERE is_published" in single
+    # 0002 dropped the single-published limit: several events can be published.
+    assert "ux_events_single_published" not in indexes
     for name in (
         "uq_events_slug",
         "ix_events_is_published_sales_status",
@@ -234,3 +234,30 @@ def test_accent_insensitive_partial_name_search(db_session) -> None:
         {"q": "PEREZ"},
     ).all()
     assert found == ["Pérez"]
+
+
+def test_downgrade_to_0001_refuses_with_several_published_events(scratch_database_url: str) -> None:
+    config = alembic_config(scratch_database_url)
+    engine = create_engine(scratch_database_url)
+    insert = text(
+        "INSERT INTO events (id, slug, name, venue_name, event_date, start_time, capacity, price, "
+        "is_published, sales_status) VALUES (gen_random_uuid(), :slug, 'Event', 'Venue', "
+        "'2030-01-01', '20:00', 10, 100, true, 'on_sale')"
+    )
+    try:
+        command.upgrade(config, "head")
+        with engine.begin() as conn:
+            conn.execute(insert, {"slug": "first-published"})
+            conn.execute(insert, {"slug": "second-published"})
+
+        with pytest.raises(RuntimeError, match="2 events are published"):
+            command.downgrade(config, "0001")
+
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+            assert conn.scalar(text("SELECT count(*) FROM events WHERE is_published")) == 2
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM events"))
+        command.downgrade(config, "base")
+    finally:
+        engine.dispose()

@@ -80,7 +80,7 @@ No existe tabla de promociones: el MVP no implementa promociones, códigos ni bo
 - `ck_events_sale_window`: `sale_starts_at IS NULL OR sale_ends_at IS NULL OR sale_starts_at < sale_ends_at`.
 - `ck_events_published_requires_data`: si `is_published = true` entonces `name`, `slug`, `venue_name` no vacíos, `event_date`, `start_time`, `capacity` y `price` no nulos y `price > 0`.
 - `ck_events_on_sale_requires_published`: si `sales_status IN ('scheduled','on_sale','paused')` entonces `is_published = true`.
-- `ux_events_single_published`: `CREATE UNIQUE INDEX ux_events_single_published ON events ((true)) WHERE is_published` — en el MVP existe **un solo evento publicado**; un segundo `publish` responde `409 EVENT_ALREADY_PUBLISHED`. Esto define "evento activo" sin un campo adicional.
+- ~~`ux_events_single_published`~~: eliminado por la migración `0002` (**D-24, 2026-11-30**). Pueden coexistir varios eventos publicados; "evento activo" equivale a `is_published = true` y `sales_status = 'on_sale'`.
 
 Los eventos con `is_published = false` pueden tener `event_date`, `start_time` y `capacity` nulos; solo son accesibles por la API administrativa.
 

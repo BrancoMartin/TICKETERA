@@ -65,7 +65,7 @@ Los errores de validación de FastAPI se normalizan a `400 BAD_REQUEST` con el m
 | 409 | `EMAIL_IN_PROGRESS` | Reenvío solicitado mientras hay un envío con lease vigente. |
 | 409 | `EMAIL_ALREADY_SENT` | Reenvío sobre un envío ya entregado sin `force: true`. |
 | 409 | `CAPACITY_BELOW_COMMITTED` | La capacidad nueva sería menor que `reserved_quantity + sold_quantity`. |
-| 409 | `EVENT_ALREADY_PUBLISHED` | Ya existe un evento publicado; el MVP admite uno solo. |
+| 409 | `EVENT_ALREADY_PUBLISHED` | Reservado, sin uso desde D-24 (2026-11-30): se admiten varios eventos publicados. |
 | 422 | `MISSING_EVENT_DATA` | Faltan datos para publicar o abrir venta. |
 | 422 | `INVALID_EVENT_DATA` | Dato inválido en una actualización administrativa. |
 | 422 | `PAYMENT_VERIFICATION_FAILED` | Referencia, importe o moneda no coinciden con el snapshot al intentar emitir. |
@@ -148,7 +148,7 @@ La API administrativa usa los nombres de columna.
 
 ### 2.1 `GET /v1/events`
 
-Lista eventos con `is_published = true`. Forma parte del MVP (US6, T080); con un solo evento publicado devuelve un elemento.
+Lista eventos con `is_published = true`. Forma parte del MVP (US6, T080). Desde D-24 (2026-11-30) puede devolver varios eventos publicados, ordenados por `event_date`, `start_time` y `slug`. La respuesta incluye además `limit` y `offset`.
 
 **Query**: `limit` (1..50, default 20), `offset` (>= 0), `sales_status` (`on_sale`, `paused`, `closed`).
 
@@ -579,7 +579,7 @@ Headers: credencial de administración, `If-Match: <version>`.
 
 ### 7.3 `POST /v1/admin/events/{slug}/publish` y `/unpublish`
 
-- `publish`: exige `name`, `slug`, `venue_name`, `event_date`, `start_time`, `capacity` y `price > 0`; si falta algo, `422 MISSING_EVENT_DATA` con `details.missing`. **No abre la venta.** Con un evento ya publicado, `409 EVENT_ALREADY_PUBLISHED`.
+- `publish`: exige `name`, `slug`, `venue_name`, `event_date`, `start_time`, `capacity` y `price > 0`; si falta algo, `422 MISSING_EVENT_DATA` con `details.missing`. **No abre la venta.** Otros eventos publicados no lo impiden (D-24).
 - `unpublish`: solo si `sales_status` es `draft`, `closed` o `cancelled`. Nunca con `scheduled`, `on_sale` ni `paused`, porque `ck_events_on_sale_requires_published` exige `is_published = true` en esos estados. Para despublicar un evento programado hay que `cancel` primero; para uno en venta o pausado, `close` y después despublicar. `409 SALES_STATUS_CONFLICT` en caso contrario.
 - Ambos con `If-Match` y `reason`; auditan.
 

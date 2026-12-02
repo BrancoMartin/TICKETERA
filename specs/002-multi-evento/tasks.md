@@ -130,7 +130,7 @@
 
 - [ ] **T024 API administrativa de eventos.** `contracts.md` §7.1–§7.5 y §7.7–§7.8: GET, PATCH con `If-Match`, publish/unpublish, sales, validation, audit, capacity.
   - Puerta: G-IMPL. Depende de: T019, T021, T023, T025.
-  - Aceptación: `422 MISSING_EVENT_DATA`; `409 VERSION_CONFLICT`; `409 CAPACITY_BELOW_COMMITTED` al reducir capacidad por debajo de `reserved + sold` (también por violación concurrente de la restricción); `409 EVENT_ALREADY_PUBLISHED` con un evento ya publicado; publicar no abre la venta; `cancel` no cancela tickets; cada cambio audita y devuelve `version` incrementada.
+  - Aceptación: `422 MISSING_EVENT_DATA`; `409 VERSION_CONFLICT`; `409 CAPACITY_BELOW_COMMITTED` al reducir capacidad por debajo de `reserved + sold` (también por violación concurrente de la restricción); se admiten varios eventos publicados (D-24); publicar no abre la venta; `cancel` no cancela tickets; cada cambio audita y devuelve `version` incrementada.
 
 - [ ] **T026 API pública de detalle de evento.** `GET /v1/events/{slug}` y soporte de `/` en modo evento único. El listado es T080.
   - Puerta: G-IMPL. Depende de: T019.
@@ -308,7 +308,7 @@
 
 - [ ] **T080 [US6] Listado público.** `GET /v1/events`; en el MVP devuelve solo el evento activo publicado.
   - Puerta: G-IMPL. Depende de: T026, T047, T050, T051, T052, T053.
-  - Aceptación: solo publicados; sin mezcla de eventos; el MVP garantiza un único evento publicado (`ux_events_single_published`) y falla cerrado si la unicidad se viola.
+  - Aceptación: solo publicados; sin mezcla de eventos; admite varios eventos publicados (D-24; `ux_events_single_published` eliminado en la migración `0002`).
 
 - [ ] **T081 [US6] Página de listado.**
   - Puerta: G-IMPL. Depende de: T030, T080.

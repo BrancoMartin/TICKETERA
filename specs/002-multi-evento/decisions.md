@@ -272,6 +272,15 @@
 | **Consecuencia documental** | El panel administrativo muestra `used` como métrica derivada, sin acción de marcado manual. FR-021 sigue existiendo solo como corrección administrativa auditada de tickets, no como check-in. |
 | **Evidencia** | Instrucción directa del propietario, 2026-11-06. |
 
+### D-24 — Varios eventos publicados a la vez
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-11-30).** |
+| **Decisión** | Se elimina el límite de un único evento publicado. Pueden estar publicados y en venta varios eventos simultáneamente; cada uno tiene su página `/eventos/{slug}` y aparece en `GET /v1/events`. |
+| **Consecuencia documental** | La migración `0002` elimina `ux_events_single_published`. `publish` ya no responde `409 EVENT_ALREADY_PUBLISHED` (el código queda reservado, sin uso). `POST /v1/payments/start` sin `event_slug` responde `409 EVENT_REQUIRED` cuando hay más de un evento en venta (regla ya vigente de §3.1). El `downgrade` a `0001` se rechaza si hay más de un evento publicado. |
+| **Evidencia** | Instrucción directa del propietario, 2026-11-30: "sisi hace eso para que pueda haber publicado varios eventos". |
+
 ## 4. Bloqueantes de gobernanza y operación
 ### B-01 — Enmienda constitucional
 

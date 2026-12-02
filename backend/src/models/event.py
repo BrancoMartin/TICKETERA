@@ -124,10 +124,4 @@ class Event(Base):
         ),
         Index("ix_events_is_published_sales_status", "is_published", "sales_status"),
         Index("ix_events_event_date", "event_date"),
-        Index(
-            "ux_events_single_published",
-            text("(true)"),
-            unique=True,
-            postgresql_where=text("is_published"),
-        ),
     )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from factories import make_event
@@ -31,6 +31,25 @@ PUBLIC_FIELDS = {
     "hero_image_url",
     "theme",
     "terms_text",
+}
+
+SUMMARY_FIELDS = {
+    "slug",
+    "name",
+    "short_description",
+    "event_date",
+    "start_time",
+    "timezone",
+    "venue",
+    "price",
+    "currency",
+    "available",
+    "sold_out",
+    "max_tickets_per_purchase",
+    "sales_status",
+    "sale_starts_at",
+    "sale_ends_at",
+    "hero_image_url",
 }
 
 
@@ -160,3 +179,65 @@ def test_admin_changes_are_reflected_publicly_without_code_changes(admin, db_ses
     assert public["venue"]["name"] == "Other Venue"
     assert public["sales_status"] == "on_sale"
     assert db_session.scalar(select(Event.version).where(Event.slug == "live-config")) == 4
+
+def test_public_listing_returns_only_published_events_with_public_fields(client, db_session):
+    _add(
+        db_session,
+        slug="listed-event",
+        is_published=True,
+        sales_status="on_sale",
+        capacity=30,
+        reserved_quantity=2,
+        sold_quantity=3,
+        price=Decimal("1500.00"),
+        description="Should not appear in the listing",
+    )
+    _add(db_session, slug="draft-event", price=Decimal("999.00"))
+
+    response = client.get("/v1/events")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    assert len(body["items"]) == 1
+    item = body["items"][0]
+    assert set(item) == SUMMARY_FIELDS
+    assert item["slug"] == "listed-event"
+    assert item["price"] == "1500.00"
+    assert item["available"] == 25
+    assert "description" not in item
+    assert "999" not in response.text
+
+
+def test_public_listing_filters_by_sales_status(client, db_session):
+    _add(db_session, slug="open-one", is_published=True, sales_status="on_sale")
+    _add(db_session, slug="paused-one", is_published=True, sales_status="paused")
+
+    on_sale = client.get("/v1/events", params={"sales_status": "on_sale"}).json()
+    paused = client.get("/v1/events", params={"sales_status": "paused"}).json()
+
+    assert [item["slug"] for item in on_sale["items"]] == ["open-one"]
+    assert on_sale["total"] == 1
+    assert [item["slug"] for item in paused["items"]] == ["paused-one"]
+    assert paused["total"] == 1
+
+
+def test_public_listing_orders_by_date_and_paginates(client, db_session):
+    _add(db_session, slug="third", is_published=True, event_date=date(2030, 3, 1))
+    _add(db_session, slug="first", is_published=True, event_date=date(2030, 1, 1))
+    _add(db_session, slug="second", is_published=True, event_date=date(2030, 2, 1))
+
+    page = client.get("/v1/events", params={"limit": 1, "offset": 1}).json()
+
+    assert page["total"] == 3
+    assert page["limit"] == 1
+    assert page["offset"] == 1
+    assert [item["slug"] for item in page["items"]] == ["second"]
+
+
+def test_public_listing_rejects_out_of_range_query_values(client):
+    # contracts.md §1.2: framework validation errors are normalized to 400 BAD_REQUEST.
+    for params in ({"limit": 0}, {"limit": 51}, {"offset": -1}, {"sales_status": "bogus"}):
+        response = client.get("/v1/events", params=params)
+        assert response.status_code == 400
+        assert response.json()["code"] == "BAD_REQUEST"

@@ -147,17 +147,14 @@ def test_event_checks_reject_invalid_rows(
     assert_rejected(db_session, Event, _insert(db_session, make_event(**overrides)), constraint)
 
 
-def test_second_published_event_is_rejected(db_session: Session) -> None:
-    db_session.add(make_event(is_published=True, sales_status="on_sale"))
-    db_session.flush()
-    assert_rejected(
-        db_session,
-        Event,
-        _insert(db_session, make_event(is_published=True)),
-        "ux_events_single_published",
+def test_several_events_can_be_published(db_session: Session) -> None:
+    db_session.add_all(
+        [
+            make_event(is_published=True, sales_status="on_sale"),
+            make_event(is_published=True, sales_status="paused"),
+            make_event(is_published=True),
+        ]
     )
-    # Unpublished events are not limited by the partial index.
-    db_session.add_all([make_event(), make_event()])
     db_session.flush()
 
 

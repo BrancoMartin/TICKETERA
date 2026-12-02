@@ -412,14 +412,16 @@ def test_publish_again_is_idempotent(admin, db_session):
     assert len(_audits(db_session, _event(db_session, "synthetic-event").id, "event.publish")) == 1
 
 
-def test_second_published_event_is_rejected(admin, db_session):
+def test_second_event_can_be_published_alongside_the_first(admin, db_session):
     _published(admin, "first-event")
     created = _create(admin, "second-event", **COMPLETE)
 
     response = _publish(admin, "second-event", created["version"])
 
-    _error(response, 409, "EVENT_ALREADY_PUBLISHED")
-    assert _event(db_session, "second-event").is_published is False
+    assert response.status_code == 200
+    assert response.json()["is_published"] is True
+    assert _event(db_session, "first-event").is_published is True
+    assert _event(db_session, "second-event").is_published is True
 
 
 def test_publish_requires_if_match_and_reason(admin):

@@ -124,9 +124,6 @@ _CONSTRAINT_ERRORS = {
         "CAPACITY_BELOW_COMMITTED", 409, "Capacity is below the committed units"
     ),
     "uq_events_slug": lambda: _invalid("slug", "SLUG_TAKEN"),
-    "ux_events_single_published": lambda: ApiError(
-        "EVENT_ALREADY_PUBLISHED", 409, "Another event is already published"
-    ),
     "ck_events_published_requires_data": lambda: ApiError(
         "INVALID_EVENT_DATA", 422, "Invalid event data", details={"reason": "REQUIRED_WHEN_PUBLISHED"}
     ),
@@ -396,8 +393,6 @@ def publish_event(
             "The event is missing required data",
             details={"missing": missing},
         )
-    if db.scalar(select(Event.id).where(Event.is_published.is_(True), Event.id != event.id)):
-        raise ApiError("EVENT_ALREADY_PUBLISHED", 409, "Another event is already published")
     _apply(db, event, if_match, {"is_published": True})
     record_event_change(
         db,
