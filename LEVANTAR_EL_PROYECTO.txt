@@ -1,0 +1,74 @@
+LEVANTAR EL PROYECTO (Ticketera) - Windows + PowerShell
+Repo: C:\Users\diego\OneDrive\Escritorio\PROYECTOS\TICKETERA
+
+==================================================
+ARRANCAR (3 pasos)
+==================================================
+
+1) PostgreSQL (una terminal cualquiera)
+
+    Get-Service postgresql-x64-18 | Start-Service
+
+2) Backend (terminal 1, desde la RAIZ del repo)
+
+    .venv\Scripts\Activate.ps1
+    $env:DATABASE_URL = "postgresql+psycopg2://postgres:postgres@localhost:5432/ticketera_dev"
+    python -m uvicorn src.main:app --app-dir backend --reload --port 8000
+
+    OJO: si tenes una variable de entorno DATABASE_URL de usuario apuntando a
+    festival_wachin (la base del proyecto original), pisa el .env y el backend
+    usa la base equivocada. La linea de arriba la fuerza a ticketera_dev.
+
+3) Frontend (terminal 2)
+
+    cd frontend
+    npm run dev
+
+==================================================
+PROBAR
+==================================================
+
+  Home / catalogo:   http://localhost:3000
+  Evento:            http://localhost:3000/eventos/festival-wachin
+  Admin:             http://localhost:3000/admin
+  API docs:          http://localhost:8000/docs
+  Health:            http://localhost:8000/health
+
+==================================================
+SOLO SI HACE FALTA
+==================================================
+
+Migraciones (siempre con DATABASE_URL, si no Alembic usa otra base):
+
+    $env:DATABASE_URL = "postgresql+psycopg2://postgres:postgres@localhost:5432/ticketera_dev"
+    alembic upgrade head
+
+Crear el evento Festival Wachín (idempotente; correr desde la raiz del repo):
+
+    $env:PYTHONPATH = "backend"
+    .venv\Scripts\python.exe backend\scripts\seed_festival_wachin.py
+
+Crear hash de admin (pegarlo en .env como ADMIN_CREDENTIAL_HASH,
+junto con ADMIN_USER, y reiniciar el backend):
+
+    $env:PYTHONPATH="backend"
+    .venv\Scripts\python.exe -m src.cli.hash_admin_password
+
+Tests backend:
+
+    $env:TEST_DATABASE_URL = "postgresql+psycopg2://postgres:postgres@127.0.0.1:5432/ticketera_test"
+    cd backend
+    ..\.venv\Scripts\python.exe -m pytest -q
+
+Puerto ocupado (8000 / 3000):
+
+    netstat -ano | Select-String ':8000|:3000'
+    Stop-Process -Id <PID>
+
+==================================================
+OJO
+==================================================
+
+- Las credenciales de Mercado Pago en .env son de PRODUCCION (APP_USR-...):
+  no completes el checkout o cambialas por TEST-...
+- No subas .env ni backend/.env al repo.
