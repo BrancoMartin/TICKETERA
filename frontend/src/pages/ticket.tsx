@@ -1,37 +1,56 @@
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/router";
-import Link from "next/link";
+import Layout from "@/components/Layout";
 import TicketView from "@/components/TicketView";
 
-export default function TicketInfoPage() {
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+export default function TicketLookupPage() {
   const router = useRouter();
   const { token } = router.query;
+  const [link, setLink] = useState("");
+  const [error, setError] = useState("");
 
-  if (typeof token === "string" && token) {
-    return <TicketView token={token} />;
-  }
+  // Backwards compatibility: /ticket?token=<access_token>
+  if (typeof token === "string" && token) return <TicketView token={token} />;
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const match = link.match(UUID_RE);
+    if (!match) {
+      setError("Pegá el enlace completo que recibiste por email.");
+      return;
+    }
+    router.push(`/ticket/${match[0].toLowerCase()}`);
+  };
 
   return (
-    <div className="min-h-screen px-4 py-10 sm:py-16">
-      <main className="mx-auto w-full max-w-lg">
-        <div className="rw-panel px-6 py-10 text-center">
-          <p className="rw-eyebrow">Festival Wachín</p>
-          <h1 className="rw-display mt-3 text-3xl text-[var(--ink)] sm:text-4xl">
-            ¡Gracias por tu compra!
-          </h1>
-          <p className="mt-4 text-[var(--ink-soft)]">
-            Estamos confirmando tu pago con Mercado Pago. En cuanto se acredite,
-            vas a recibir un email con el enlace a tu entrada y su código QR.
+    <Layout title="Mi entrada">
+      <div className="container section section--narrow">
+        <div className="card state state--card">
+          <span className="state__icon state__icon--neutral" aria-hidden="true">🎟</span>
+          <h1 className="state__title">¿Dónde está mi entrada?</h1>
+          <p className="state__text">
+            Cuando se acredita el pago te enviamos un email con el enlace a cada entrada y su QR. Si lo tenés a mano, pegalo acá.
           </p>
-          <p className="mt-4 text-sm text-[var(--ink-soft)]">
-            El enlace del email tiene el formato{" "}
-            <span className="font-mono">/ticket/&lt;token&gt;</span>. Guardalo
-            para volver a ver tu entrada el día del evento.
-          </p>
-          <Link href="/" className="rw-button mt-6">
-            Volver al inicio
-          </Link>
+          <form className="form form--inline" onSubmit={handleSubmit}>
+            <input
+              className={`input ${error ? "input--invalid" : ""}`}
+              value={link}
+              onChange={(e) => {
+                setLink(e.target.value);
+                setError("");
+              }}
+              placeholder="https://.../ticket/..."
+              aria-label="Enlace de la entrada"
+            />
+            <button type="submit" className="btn btn--primary">
+              Ver entrada
+            </button>
+          </form>
+          {error && <span className="field__error">{error}</span>}
         </div>
-      </main>
-    </div>
+      </div>
+    </Layout>
   );
 }

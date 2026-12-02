@@ -1,159 +1,118 @@
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { getTicket, TicketData } from "@/services/api";
+import Layout from "@/components/Layout";
+import { Loading, Message } from "@/components/States";
+import { getTicket, type TicketData, type TicketStatus } from "@/services/api";
+import { formatDate, formatTime } from "@/lib/format";
+import { eventPresentation } from "@/lib/eventPresentation";
 
-const STATUS_LABEL: Record<string, string> = {
-  active: "Válida",
-  used: "Ya utilizada",
-  cancelled: "Cancelada",
+const STATUS: Record<TicketStatus, { label: string; tone: "success" | "muted" | "danger" }> = {
+  active: { label: "Válida", tone: "success" },
+  used: { label: "Ya utilizada", tone: "muted" },
+  cancelled: { label: "Cancelada", tone: "danger" },
 };
-
-const STAMP_CLASS: Record<string, string> = {
-  active: "rw-ticket__stamp--active",
-  used: "rw-ticket__stamp--used",
-  cancelled: "rw-ticket__stamp--cancelled",
-};
-
-function formatDate(value: string): string {
-  const [y, m, d] = value.split("-");
-  if (!y || !m || !d) return value;
-  return `${d}/${m}/${y}`;
-}
-
-function formatTime(value: string): string {
-  return value.slice(0, 5);
-}
 
 export default function TicketView({ token }: { token: string }) {
   const [ticket, setTicket] = useState<TicketData | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    setTicket(null);
+    setError("");
     getTicket(token)
-      .then((data) => {
-        if (active) setTicket(data);
-      })
-      .catch((err) => {
-        if (active)
-          setError(err instanceof Error ? err.message : "Ticket no encontrado");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      .then((data) => active && setTicket(data))
+      .catch((err: Error) => active && setError(err.message));
     return () => {
       active = false;
     };
   }, [token]);
 
-  if (loading) {
+  if (!ticket) {
     return (
-      <div className="min-h-screen px-4 py-10 sm:py-16">
-        <main className="mx-auto w-full max-w-md text-center">
-          <p className="mb-5 text-lg font-semibold text-[var(--ink-soft)]">
-            Cargando tu entrada...
-          </p>
-          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-[var(--gold)] border-t-[var(--purple)]" />
-        </main>
-      </div>
+      <Layout title="Mi entrada">
+        <div className="container section section--narrow">
+          {error ? (
+            <Message
+              tone="error"
+              title="Entrada no encontrada"
+              message="El enlace es incorrecto o la entrada no existe. Usá el enlace del email de confirmación."
+              action={{ href: "/", label: "Volver al inicio" }}
+            />
+          ) : (
+            <Loading label="Cargando tu entrada..." />
+          )}
+        </div>
+      </Layout>
     );
   }
 
-  if (error || !ticket) {
-    return (
-      <div className="min-h-screen px-4 py-10 sm:py-16">
-        <main className="mx-auto w-full max-w-md text-center">
-          <div className="rw-panel px-6 py-10">
-            <h1 className="rw-display mb-3 text-3xl text-[var(--ink)]">
-              Ticket no encontrado
-            </h1>
-            <p className="mb-6 text-[var(--ink-soft)]">
-              {error || "El ticket no existe o el enlace es incorrecto."}
-            </p>
-            <Link href="/" className="rw-button">
-              Volver al festival
-            </Link>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  const stampClass = STAMP_CLASS[ticket.status] ?? "";
+  const status = STATUS[ticket.status] ?? { label: ticket.status, tone: "muted" as const };
+  const holder = ticket.companion_name ?? `${ticket.buyer_name} ${ticket.buyer_lastname}`;
+  const venue = [ticket.event.venue.name, ticket.event.venue.address, ticket.event.venue.city].filter(Boolean).join(", ");
+  const presentation = eventPresentation(ticket.event);
 
   return (
-    <div className="min-h-screen px-4 py-10 sm:py-16">
-      <main className="mx-auto w-full max-w-xl">
-        <p className="rw-eyebrow text-center">Entrada digital</p>
+    <Layout title={`Entrada · ${presentation.name}`}>
+      <div className="container section section--narrow">
+        <article className={`ticket${presentation.isFestival ? " ticket--festival" : ""}`}>
+          <header className="ticket__header">
+            <span className="eyebrow eyebrow--light">Entrada #{ticket.ticket_sequence}</span>
+            <h1 className="ticket__title">{presentation.name}</h1>
+            <span className={`badge badge--${status.tone}`}>{status.label}</span>
+          </header>
 
-        <article className="rw-ticket mt-4">
-          <div className="rw-ticket__body">
-            <h1 className="rw-display rw-ticket__event">{ticket.event.name}</h1>
-            <span className={`rw-ticket__stamp ${stampClass}`}>
-              {STATUS_LABEL[ticket.status] ?? ticket.status}
-            </span>
-
-            <div className="rw-ticket__grid">
+          <div className="ticket__body">
+            <dl className="ticket__grid">
               <div>
-                <p className="rw-ticket__label">Fecha</p>
-                <p className="rw-ticket__value">
-                  {formatDate(ticket.event.date)}
-                </p>
+                <dt>Fecha</dt>
+                <dd className="first-cap">{formatDate(ticket.event.event_date)}</dd>
               </div>
               <div>
-                <p className="rw-ticket__label">Hora</p>
-                <p className="rw-ticket__value">
-                  {formatTime(ticket.event.time)}
-                </p>
+                <dt>Horario</dt>
+                <dd>{formatTime(ticket.event.start_time)}</dd>
               </div>
-              <div>
-                <p className="rw-ticket__label">Lugar</p>
-                <p className="rw-ticket__value">{ticket.event.location}</p>
+              <div className="ticket__wide">
+                <dt>Lugar</dt>
+                <dd>{venue || "A confirmar"}</dd>
               </div>
-              <div>
-                <p className="rw-ticket__label">Precio</p>
-                <p className="rw-ticket__value">
-                  ARS {ticket.event.price.toLocaleString("es-AR")}
-                </p>
+              <div className="ticket__wide">
+                <dt>Titular</dt>
+                <dd>{holder}</dd>
               </div>
-            </div>
-
-            <div className="rw-ticket__buyer">
-              <p className="rw-ticket__buyer-name">
-                {ticket.buyer_name} {ticket.buyer_lastname}
-              </p>
-              <p className="rw-ticket__buyer-email">{ticket.buyer_email}</p>
-              <p className="rw-ticket__id">Identificador: {ticket.id}</p>
-            </div>
+              <div className="ticket__wide">
+                <dt>Comprada por</dt>
+                <dd>
+                  {ticket.buyer_name} {ticket.buyer_lastname} · {ticket.buyer_email_masked}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          <div className="rw-ticket__perf" />
+          <div className="ticket__perforation" aria-hidden="true" />
 
-          <div className="rw-ticket__stub">
-            <div className="rw-ticket__qr">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={ticket.qr_code_url}
-                alt="QR de la entrada"
-                width={256}
-                height={256}
-                className="h-64 w-64 max-w-full"
-              />
-            </div>
-            <p className="rw-ticket__hint">
-              Escaneá este QR en la entrada del evento
-            </p>
+          <div className="ticket__stub">
+            {ticket.status === "active" ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="ticket__qr" src={ticket.qr_code_url} alt="Código QR de la entrada" width={240} height={240} />
+                <p className="ticket__hint">Mostrá este QR en el ingreso. No lo compartas.</p>
+              </>
+            ) : (
+              <p className="ticket__hint">
+                {ticket.status === "used" ? "Esta entrada ya fue utilizada." : "Esta entrada fue cancelada y no es válida."}
+              </p>
+            )}
           </div>
         </article>
 
-        <div className="mt-8 text-center">
-          <Link href="/" className="rw-link">
-            Volver al festival
-          </Link>
-        </div>
-      </main>
-    </div>
+        {ticket.status === "active" && (
+          <div className="center mt">
+            <button type="button" className="btn btn--ghost" onClick={() => window.print()}>
+              Imprimir entrada
+            </button>
+          </div>
+        )}
+      </div>
+    </Layout>
   );
 }

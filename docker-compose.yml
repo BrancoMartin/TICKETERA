@@ -59,7 +59,8 @@ services:
       dockerfile: frontend/Dockerfile
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000/v1
+      # Same-origin /v1 proxied by next.config.mjs to the backend service (no CORS).
+      API_PROXY_TARGET: http://backend:8000
     ports:
       - "3000:3000"
     depends_on:
