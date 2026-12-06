@@ -8,6 +8,7 @@ logged without any credential material.
 from __future__ import annotations
 
 import logging
+import time
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -33,6 +34,20 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/admin/session", tags=["admin-session"])
 
+# In-memory brake against password guessing (per process, per client IP).
+MAX_FAILED_LOGINS = 5
+FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
+_failed_logins: dict[str, list[float]] = {}
+
+
+def _recent_failures(key: str, now: float) -> list[float]:
+    recent = [t for t in _failed_logins.get(key, []) if now - t < FAILED_LOGIN_WINDOW_SECONDS]
+    if recent:
+        _failed_logins[key] = recent
+    else:
+        _failed_logins.pop(key, None)
+    return recent
+
 
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -50,10 +65,16 @@ def login(
     settings: Settings = Depends(app_settings),
 ) -> dict:
     forbid_scanner_credential(request, settings)
+    client_key = request.client.host if request.client else "unknown"
+    now_ts = time.monotonic()
+    if len(_recent_failures(client_key, now_ts)) >= MAX_FAILED_LOGINS:
+        raise ApiError("RATE_LIMITED", 429, "Too many requests")
     actor = admin_auth.authenticate(settings, body.username, body.password)
     if actor is None:
+        _failed_logins.setdefault(client_key, []).append(now_ts)
         logger.info("Administrative login rejected")
         raise ApiError("INVALID_CREDENTIALS", 401, "Invalid credentials")
+    _failed_logins.pop(client_key, None)
     now = datetime.now(UTC)
     claims = admin_auth.new_claims(settings, now)
     record_auth_event(db, actor_label=actor, action="admin.login")

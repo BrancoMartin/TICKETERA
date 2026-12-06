@@ -1,6 +1,19 @@
 {$DOMAIN} {
 	encode gzip
 
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		-Server
+	}
+
+	request_body {
+		max_size 1MB
+	}
+
 	# Backend API (contract base path /v1) and health endpoint
 	handle /v1/* {
 		reverse_proxy backend:8000

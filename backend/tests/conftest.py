@@ -262,3 +262,12 @@ def on_sale_event(db_session: Session):
     db_session.add(event)
     db_session.commit()
     return event
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_throttle():
+    from src.api import admin_session
+
+    admin_session._failed_logins.clear()
+    yield
+    admin_session._failed_logins.clear()

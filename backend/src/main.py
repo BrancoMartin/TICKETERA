@@ -35,8 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "Accept"],
     )
 
     @app.middleware("http")
@@ -44,6 +44,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """contracts.md §1.7: ``nosniff`` everywhere; admin responses are never cached."""
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
         if request.url.path.startswith(ADMIN_PATH_PREFIX):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"

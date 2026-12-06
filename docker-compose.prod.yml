@@ -19,6 +19,8 @@ services:
       retries: 10
 
   backend:
+    security_opt:
+      - no-new-privileges:true
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -69,18 +71,15 @@ services:
         condition: service_healthy
 
   frontend:
+    security_opt:
+      - no-new-privileges:true
     build:
       context: .
-      dockerfile: frontend/Dockerfile
+      dockerfile: frontend/Dockerfile.prod
     restart: always
     environment:
-      NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-https://${DOMAIN}/v1}
-    command:
-      [
-        "sh",
-        "-c",
-        "npm run build && npm run start -- -H 0.0.0.0 -p 3000",
-      ]
+      # Server-side rewrite target for /v1/* (Caddy already routes /v1 to the backend).
+      API_PROXY_TARGET: http://backend:8000
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://localhost:3000/ >/dev/null 2>&1 || exit 1"]
       interval: 30s
@@ -92,6 +91,8 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    security_opt:
+      - no-new-privileges:true
     restart: always
     ports:
       - "80:80"

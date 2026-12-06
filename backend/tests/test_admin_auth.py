@@ -301,3 +301,14 @@ def test_hash_cli_refuses_short_password(tmp_path):
     assert result.returncode == 1
     assert result.stdout == ""
     assert "at least 16 characters" in result.stderr
+
+
+def test_login_is_throttled_after_repeated_failures(admin_client):
+    bad = {"username": ADMIN_TEST_USER, "password": "wrong-password-value"}
+    for _ in range(5):
+        assert admin_client.post("/v1/admin/session", json=bad).status_code == 401
+
+    blocked = admin_client.post("/v1/admin/session", json=LOGIN)
+
+    assert blocked.status_code == 429
+    assert blocked.json()["code"] == "RATE_LIMITED"
