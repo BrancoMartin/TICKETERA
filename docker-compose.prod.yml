@@ -54,6 +54,8 @@ services:
       SMTP_USER: ${SMTP_USER:?SMTP_USER is required}
       SMTP_PASSWORD: ${SMTP_PASSWORD:?SMTP_PASSWORD is required}
       SMTP_FROM: ${SMTP_FROM:?SMTP_FROM is required}
+      # Optional: mailbox of the owner for purchases that need attention.
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
     command:
       [
         "sh",

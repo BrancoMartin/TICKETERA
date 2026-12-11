@@ -18,7 +18,7 @@ import re
 from functools import lru_cache
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import EmailStr, Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 AppEnv = Literal["local", "test", "staging", "production"]
@@ -185,6 +185,9 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASSWORD: SecretStr | None = None
     SMTP_FROM: str | None = None
+    # Owner mailbox for purchases that need attention (NFR-006). Optional: the panel
+    # and the logs show them anyway.
+    ALERT_EMAIL: EmailStr | None = None
 
     @field_validator("CORS_ORIGINS", "MP_ALLOWED_PAYMENT_TYPES", mode="before")
     @classmethod
@@ -205,6 +208,7 @@ class Settings(BaseSettings):
         "SMTP_USER",
         "SMTP_PASSWORD",
         "SMTP_FROM",
+        "ALERT_EMAIL",
         mode="before",
     )
     @classmethod

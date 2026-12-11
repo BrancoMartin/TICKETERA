@@ -4,6 +4,8 @@
   same transaction that issues the tickets (``ON CONFLICT DO NOTHING``).
 * ``claim_next`` takes one message with a lease (``FOR UPDATE SKIP LOCKED``); a
   ``sending`` row whose lease expired becomes eligible again (crashed sender).
+* ``enqueue_review_alert`` queues one email per purchase for the owner when a review is
+  opened (NFR-006, owner decision of 2026-12-11); it carries no data of the buyer.
 * ``send_pending`` sends a batch: ``sent`` right after the SMTP server accepts the
   message, ``failed`` with exponential backoff for transient errors and
   ``failed_permanent`` for permanent ones or after ``MAX_ATTEMPTS``.
@@ -26,7 +28,7 @@ from html import escape
 from pathlib import Path
 from typing import Any, Protocol
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -36,6 +38,19 @@ from ..models import EmailOutbox, Event, Payment, Ticket
 logger = logging.getLogger(__name__)
 
 TEMPLATE_PURCHASE = "ticket_purchase"
+TEMPLATE_REVIEW_ALERT = "review_alert"
+REVIEW_DESCRIPTIONS = {
+    "LATE_APPROVAL": "El pago se aprobó después de vencida la reserva. No se emitieron entradas.",
+    "AMOUNT_MISMATCH": "El importe cobrado no coincide con el de la compra. No se emitieron entradas.",
+    "CURRENCY_MISMATCH": "La moneda cobrada no coincide con la de la compra. No se emitieron entradas.",
+    "REFERENCE_MISMATCH": "El cobro no corresponde a la compra indicada. No se emitieron entradas.",
+    "DUPLICATE_CHARGE": "La misma compra se cobró más de una vez.",
+    "PARTIAL_REFUND": "Se devolvió una parte del pago. Las entradas no se modificaron.",
+    "FULL_REFUND": "Se devolvió el pago completo. Las entradas activas se cancelaron.",
+    "IN_MEDIATION": "El comprador abrió un reclamo en Mercado Pago.",
+    "CHARGEBACK": "El comprador desconoció el pago ante su banco.",
+}
+REVIEW_DEFAULT_DESCRIPTION = "Mercado Pago informó un estado que requiere revisión manual."
 LEASE_SECONDS = 120
 MAX_ATTEMPTS = 8
 BASE_BACKOFF_SECONDS = 60
@@ -107,7 +122,80 @@ def enqueue_purchase_email(
     )
 
 
+def enqueue_review_alert(db: Session, settings: Settings, payment: Payment, reason: str) -> None:
+    """Queue the owner alert; a review opened again after being closed sends a new email."""
+    if settings.ALERT_EMAIL is None:
+        return
+    values = {
+        "recipient": settings.ALERT_EMAIL,
+        "payload": {
+            "reason": reason,
+            "payment_id": str(payment.id),
+            "event_name": db.scalar(select(Event.name).where(Event.id == payment.event_id)),
+        },
+    }
+    db.execute(
+        insert(EmailOutbox)
+        .values(
+            id=uuid.uuid4(),
+            payment_id=payment.id,
+            event_id=payment.event_id,
+            template=TEMPLATE_REVIEW_ALERT,
+            **values,
+        )
+        .on_conflict_do_update(
+            index_elements=["payment_id", "template"],
+            set_={
+                **values,
+                "status": "pending",
+                "attempts": 0,
+                "locked_until": None,
+                "next_attempt_at": None,
+                "last_error": None,
+                "last_error_code": None,
+                "updated_at": func.now(),
+            },
+        )
+    )
+
+
 def render_message(settings: Settings, row: EmailOutbox) -> EmailMessage:
+    if row.template == TEMPLATE_REVIEW_ALERT:
+        return _render_review_alert(settings, row)
+    return _render_purchase(settings, row)
+
+
+def _new_message(settings: Settings, row: EmailOutbox, subject: str) -> EmailMessage:
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings.SMTP_FROM or "no-reply@localhost"
+    message["To"] = row.recipient
+    return message
+
+
+def _render_review_alert(settings: Settings, row: EmailOutbox) -> EmailMessage:
+    reason = str(row.payload.get("reason") or "")
+    panel = f"{(settings.FRONTEND_PUBLIC_URL or '').rstrip('/')}/admin"
+    message = _new_message(settings, row, "Una compra necesita revisión")
+    message.set_content(
+        "\n".join(
+            [
+                "Una compra necesita atención.",
+                "",
+                REVIEW_DESCRIPTIONS.get(reason, REVIEW_DEFAULT_DESCRIPTION),
+                "",
+                f"Evento: {row.payload.get('event_name') or ''}",
+                f"Compra: {row.payload.get('payment_id')}",
+                f"Motivo: {reason}",
+                "",
+                f"Panel de administración: {panel}",
+            ]
+        )
+    )
+    return message
+
+
+def _render_purchase(settings: Settings, row: EmailOutbox) -> EmailMessage:
     payload = row.payload
     event = payload.get("event", {})
     tickets = payload.get("tickets", [])
@@ -146,10 +234,7 @@ def render_message(settings: Settings, row: EmailOutbox) -> EmailMessage:
         "<p>No compartas estos enlaces: quien tenga el enlace puede usar la entrada.</p>"
     )
 
-    message = EmailMessage()
-    message["Subject"] = f"Tus entradas - {event.get('name') or 'Evento'}"
-    message["From"] = settings.SMTP_FROM or "no-reply@localhost"
-    message["To"] = row.recipient
+    message = _new_message(settings, row, f"Tus entradas - {event.get('name') or 'Evento'}")
     message.set_content(body)
     message.add_alternative(html, subtype="html")
     return message
@@ -283,6 +368,7 @@ def send_pending(
                 .execution_options(populate_existing=True)
             ).one()
             attempts = row.attempts
+            payment_id, template = row.payment_id, row.template
             message = render_message(settings, row)
         try:
             sender.send(message)
@@ -304,6 +390,13 @@ def send_pending(
         else:
             outcome = {"status": "sent", "sent_at": datetime.now(UTC)}
             sent += 1
+        if outcome["status"] == "failed_permanent":
+            logger.error(
+                "Email will not be delivered: payment_id=%s template=%s error=%s",
+                payment_id,
+                template,
+                outcome["last_error_code"],
+            )
         with session_factory() as db:
             _finish(db, outbox_id, outcome)
             db.commit()

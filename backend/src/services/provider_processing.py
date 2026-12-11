@@ -46,7 +46,7 @@ from .capacity import CapacityCounterIncident
 from .expiry import expire_payment
 from .issuance import issue_tickets, payment_tickets, ticket_count
 from .mercadopago import ProviderPayment
-from .outbox import enqueue_purchase_email
+from .outbox import enqueue_purchase_email, enqueue_review_alert
 
 logger = logging.getLogger(__name__)
 
@@ -243,12 +243,17 @@ def process_provider_payment(
         provider_status=provider.status[:30],
         merchant_payment_id=provider.id,
     )
+    review_was_open = payment.review_required
     ctx = _Context(db, settings, payment, provider, source, actor_label, now)
     changed = ctx.run()
     db.flush()
-    status = db.scalar(select(Payment.status).where(Payment.id == payment.id))
+    current = db.execute(
+        select(Payment.status, Payment.review_required, Payment.review_reason).where(Payment.id == payment.id)
+    ).one()
+    if current.review_required and not review_was_open:
+        enqueue_review_alert(db, settings, payment, current.review_reason)
     return ProcessingResult(
-        outcome="processed", changed=changed, status=status, tickets_issued=ctx.tickets_issued
+        outcome="processed", changed=changed, status=current.status, tickets_issued=ctx.tickets_issued
     )
 
 
