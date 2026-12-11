@@ -29,8 +29,8 @@ CHECKOUT_REDIRECT_URL = "https://www.mercadopago.com.ar/checkout/v1/redirect?pre
 SANDBOX_CHECKOUT_REDIRECT_URL = (
     "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id={pref_id}"
 )
-ALL_PAYMENT_TYPES = (
-    "account_money",
+# ``account_money`` is missing on purpose: Mercado Pago does not allow excluding it.
+EXCLUDABLE_PAYMENT_TYPES = (
     "credit_card",
     "debit_card",
     "prepaid_card",
@@ -39,6 +39,7 @@ ALL_PAYMENT_TYPES = (
     "atm",
     "digital_currency",
     "digital_wallet",
+    "crypto_transfer",
 )
 DEFAULT_TIMEOUT_SECONDS = 15.0
 
@@ -122,11 +123,14 @@ def _decimal(value: Any) -> Decimal | None:
 
 
 def excluded_payment_types(allowed: list[str]) -> list[str]:
-    """Payment types to exclude so that only ``MP_ALLOWED_PAYMENT_TYPES`` remain (D-18)."""
+    """Payment types to exclude so that only ``MP_ALLOWED_PAYMENT_TYPES`` remain (D-18).
+
+    The money in the buyer's Mercado Pago account is always accepted by the provider.
+    """
     if not allowed:
         return []
     allowed_set = {item.strip() for item in allowed if item.strip()}
-    return [item for item in ALL_PAYMENT_TYPES if item not in allowed_set]
+    return [item for item in EXCLUDABLE_PAYMENT_TYPES if item not in allowed_set]
 
 
 def _mp_datetime(value: datetime) -> str:
@@ -156,7 +160,8 @@ def build_preference_body(request: PreferenceRequest) -> dict[str, Any]:
         "expires": True,
         "expiration_date_to": _mp_datetime(request.expires_at),
         "date_of_expiration": _mp_datetime(request.expires_at),
-        "binary_mode": False,
+        # Approved or rejected at once, never pending (owner decision of 2026-12-11).
+        "binary_mode": True,
     }
     if request.notification_url:
         body["notification_url"] = request.notification_url

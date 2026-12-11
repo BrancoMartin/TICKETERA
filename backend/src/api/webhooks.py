@@ -7,6 +7,7 @@ import json
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..config import Settings
 from ..database import get_db
@@ -52,7 +53,8 @@ async def mercado_pago_webhook(
         return JSONResponse(
             status_code=400, content={"error": "Firma inválida", "code": "INVALID_SIGNATURE"}
         )
-    outcome = handle_webhook(
-        db, settings, provider_factory, raw_body=raw, body=body, query=query
+    # Database and provider calls are blocking: keep them out of the event loop.
+    outcome = await run_in_threadpool(
+        handle_webhook, db, settings, provider_factory, raw_body=raw, body=body, query=query
     )
     return JSONResponse(status_code=outcome.http_status, content=outcome.body)

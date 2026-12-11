@@ -8,6 +8,7 @@ import uuid
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from ..config import Settings
 from ..database import get_db
@@ -34,8 +35,14 @@ async def start(
         body = json.loads(raw or b"null")
     except ValueError:
         raise ApiError("BAD_REQUEST", 400, "The request body is not valid JSON") from None
-    return start_purchase(
-        db, settings, _LazyProvider(provider_factory), body=body, idempotency_key=idempotency_key
+    # Database and provider calls are blocking: keep them out of the event loop.
+    return await run_in_threadpool(
+        start_purchase,
+        db,
+        settings,
+        _LazyProvider(provider_factory),
+        body=body,
+        idempotency_key=idempotency_key,
     )
 
 

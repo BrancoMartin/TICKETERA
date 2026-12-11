@@ -60,6 +60,8 @@ def test_create_preference_sends_snapshot_and_expiry():
     assert body["expires"] is True
     assert body["expiration_date_to"].startswith("2030-01-01T12:00:00.000")
     assert body["auto_return"] == "approved"
+    # Owner decision of 2026-12-11: only approved or rejected, never a pending payment.
+    assert body["binary_mode"] is True
 
 
 def test_production_token_uses_init_point():
@@ -96,6 +98,12 @@ def test_excluded_payment_types():
     assert excluded_payment_types([]) == []
     excluded = excluded_payment_types(["credit_card", "debit_card"])
     assert "ticket" in excluded and "credit_card" not in excluded
+    assert "crypto_transfer" in excluded
+
+
+def test_account_money_is_never_excluded():
+    """Mercado Pago does not allow excluding it; asking for it would break every sale."""
+    assert "account_money" not in excluded_payment_types(["credit_card"])
 
 
 def test_signature_manifest_matches_mercado_pago_format():
