@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Event, Payment, Ticket
+from ..services.buyers import mask_email
 from ..services.catalog import format_timestamp, not_found
 from ..services.event_access import access_ended
 from ..services.provider_processing import REFUND_CONFIRMED
@@ -35,11 +36,6 @@ PRIVATE_HEADERS = {
     "Pragma": "no-cache",
     "Referrer-Policy": "no-referrer",
 }
-
-
-def mask_email(email: str) -> str:
-    local, _, domain = email.partition("@")
-    return f"{local[:1]}***@{domain}"
 
 
 def _access_ended(reason: str) -> ApiError:

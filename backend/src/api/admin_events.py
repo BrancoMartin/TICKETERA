@@ -1,4 +1,4 @@
-"""Administrative events API (contracts.md §7.1-§7.5, §7.7, §7.8, §7.11; T024, T110).
+"""Administrative events API (contracts.md §7.1-§7.5, §7.7-§7.9, §7.11; T024, T100, T110).
 
 ``GET /v1/admin/events`` and ``POST /v1/admin/events`` are not in contracts.md §7:
 they close an SDD gap (the owner must load the initial event from the panel,
@@ -17,9 +17,11 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings
 from ..database import get_db
+from ..models import PaymentStatus
 from ..schemas import Money
 from ..services import event_admin
 from ..services.audit import list_event_audit
+from ..services.buyers import BuyerFilters, list_buyers
 from ..services.capacity import capacity_report
 from ..services.catalog import admin_event_view, format_timestamp, get_admin_event, list_admin_events
 from .deps import AdminPrincipal, app_settings, require_admin
@@ -331,6 +333,36 @@ def event_audit(
         "limit": limit,
         "offset": offset,
     }
+
+
+@router.get("/{slug}/buyers")
+def event_buyers(
+    slug: str,
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    payment_status: PaymentStatus | None = Query(None),
+    q: str | None = Query(None, max_length=254),
+    reveal_email: bool = Query(False),
+    reason: str | None = Query(None),
+    principal: AdminPrincipal = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    event = get_admin_event(db, slug)
+    items, total = list_buyers(
+        db,
+        event,
+        BuyerFilters(
+            payment_status=payment_status.value if payment_status else None,
+            query=q,
+            reveal_email=reveal_email,
+            reason=reason,
+        ),
+        actor_label=principal.actor_label,
+        limit=limit,
+        offset=offset,
+    )
+    db.commit()
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @router.get("/{slug}/capacity")

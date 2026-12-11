@@ -226,6 +226,11 @@ def capacity_report(db: Session, event: Event) -> dict[str, Any]:
             ),
         )
     )
+    used_tickets = db.scalar(
+        select(func.count())
+        .select_from(Ticket)
+        .where(Ticket.event_id == event.id, Ticket.status == "used")
+    )
     open_reviews = db.scalar(
         select(func.count())
         .select_from(Payment)
@@ -242,6 +247,6 @@ def capacity_report(db: Session, event: Event) -> dict[str, Any]:
         "held_units": int(held_units or 0),
         "sold_units": int(sold_units or 0),
         "open_reviews": int(open_reviews or 0),
-        "used_quantity": 0,  # no entry registration in the MVP (D-23)
+        "used_quantity": int(used_tickets or 0),
         "consistent": consistent,
     }
