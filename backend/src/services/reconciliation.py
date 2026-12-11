@@ -26,7 +26,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from ..config import Settings
@@ -50,6 +50,7 @@ SWEEP_ACTOR = "reconciliation_sweep"
 SWEEP_REASON = "RECONCILIATION_SWEEP"
 SWEEP_STATUSES = ("pending", "in_process", "expired")
 DEFAULT_BATCH_LIMIT = 500
+LAST_CHECK_SECONDS = 60
 
 
 class PaymentNotFound(LookupError):
@@ -66,6 +67,14 @@ class ReconcileResult:
     tickets_issued: int
     changed: bool
     reconciled_at: datetime
+
+
+@dataclass(frozen=True)
+class BatchResult:
+    reconciled: int = 0
+    changed: int = 0
+    provider_errors: int = 0
+    incidents: int = 0
 
 
 @dataclass(frozen=True)
@@ -190,6 +199,79 @@ def _lazy_provider(settings: Settings, provider: PaymentProvider | None) -> Call
     return factory
 
 
+def _reconcile_batch(
+    session_factory: Callable[[], AbstractContextManager[Session]],
+    provider_factory: Callable[[], PaymentProvider],
+    settings: Settings,
+    payment_ids: list[uuid.UUID],
+    now: datetime,
+) -> BatchResult:
+    """Reconcile each purchase in its own transaction; one failure never stops the rest."""
+    reconciled = changed = provider_errors = incidents = 0
+    for payment_id in payment_ids:
+        with session_factory() as db:
+            try:
+                result = reconcile_payment(
+                    db,
+                    settings,
+                    provider_factory(),
+                    payment_id,
+                    source=SWEEP_SOURCE,
+                    actor_label=SWEEP_ACTOR,
+                    reason=SWEEP_REASON,
+                    now=now,
+                    record_without_provider=False,
+                )
+            except ProviderError:
+                db.rollback()
+                provider_errors += 1
+                continue
+            except CapacityCounterIncident:
+                db.rollback()
+                incidents += 1
+                continue
+            except PaymentNotFound:
+                continue
+        reconciled += 1
+        changed += int(result.changed)
+    return BatchResult(reconciled, changed, provider_errors, incidents)
+
+
+def reconcile_expiring(
+    session_factory: Callable[[], AbstractContextManager[Session]],
+    *,
+    provider: PaymentProvider,
+    settings: Settings,
+    limit: int = DEFAULT_BATCH_LIMIT,
+) -> BatchResult:
+    """Ask the provider once about each reservation that ends within ``LAST_CHECK_SECONDS``.
+
+    The provider retries a lost notification after 15 minutes, when the reservation is
+    already released: without this check a purchase paid in time would become
+    ``late_approved`` and the buyer would get no tickets (FR-115, FR-119).
+    """
+    now = datetime.now(UTC)
+    window = timedelta(seconds=LAST_CHECK_SECONDS)
+    with session_factory() as db:
+        payment_ids = list(
+            db.scalars(
+                select(Payment.id)
+                .where(
+                    Payment.reservation_status == "held",
+                    Payment.expires_at > now,
+                    Payment.expires_at <= now + window,
+                    or_(
+                        Payment.last_reconciled_at.is_(None),
+                        Payment.last_reconciled_at < Payment.expires_at - window,
+                    ),
+                )
+                .order_by(Payment.expires_at)
+                .limit(limit)
+            ).all()
+        )
+    return _reconcile_batch(session_factory, lambda: provider, settings, payment_ids, now)
+
+
 def sweep(
     session_factory: Callable[[], AbstractContextManager[Session]] | None = None,
     *,
@@ -248,48 +330,23 @@ def sweep(
             db.scalars(
                 select(Payment.id)
                 .where(Payment.status.in_(SWEEP_STATUSES), Payment.created_at >= since)
-                .order_by(Payment.created_at)
+                # What was never checked goes first, so a full batch never starves the rest.
+                .order_by(Payment.last_reconciled_at.asc().nulls_first(), Payment.created_at)
                 .limit(limit)
             ).all()
         )
-    reconciled = changed = provider_errors = incidents = 0
-    for payment_id in candidates:
-        with session_factory() as db:
-            try:
-                result = reconcile_payment(
-                    db,
-                    settings,
-                    provider_factory(),
-                    payment_id,
-                    source=SWEEP_SOURCE,
-                    actor_label=SWEEP_ACTOR,
-                    reason=SWEEP_REASON,
-                    now=now,
-                    record_without_provider=False,
-                )
-            except ProviderError:
-                db.rollback()
-                provider_errors += 1
-                continue
-            except CapacityCounterIncident:
-                db.rollback()
-                incidents += 1
-                continue
-            except PaymentNotFound:
-                continue
-        reconciled += 1
-        changed += int(result.changed)
+    batch = _reconcile_batch(session_factory, provider_factory, settings, candidates, now)
 
     result = SweepResult(
         webhooks_reprocessed=reprocessed,
         webhooks_failed=failed,
-        payments_reconciled=reconciled,
-        payments_changed=changed,
-        provider_errors=provider_errors,
-        incidents=incidents,
+        payments_reconciled=batch.reconciled,
+        payments_changed=batch.changed,
+        provider_errors=batch.provider_errors,
+        incidents=batch.incidents,
     )
-    if failed or provider_errors or incidents:
+    if failed or batch.provider_errors or batch.incidents:
         logger.warning("Reconciliation sweep with problems: %s", result)
-    elif reprocessed or changed:
+    elif reprocessed or batch.changed:
         logger.info("Reconciliation sweep: %s", result)
     return result

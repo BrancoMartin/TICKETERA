@@ -21,11 +21,11 @@ services:
   backend:
     security_opt:
       - no-new-privileges:true
-    build:
+    build: &backend_build
       context: .
       dockerfile: backend/Dockerfile
     restart: always
-    environment:
+    environment: &backend_environment
       # FR-124: production/staging refuse missing or placeholder values at startup.
       APP_ENV: ${APP_ENV:?APP_ENV is required}
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}
@@ -38,6 +38,7 @@ services:
       MERCADO_PAGO_WEBHOOK_SECRET: ${MERCADO_PAGO_WEBHOOK_SECRET:?MERCADO_PAGO_WEBHOOK_SECRET is required}
       MP_ALLOWED_PAYMENT_TYPES: ${MP_ALLOWED_PAYMENT_TYPES:?MP_ALLOWED_PAYMENT_TYPES is required}
       RESERVATION_TTL_MINUTES: ${RESERVATION_TTL_MINUTES:-15}
+      RECONCILIATION_WINDOW_HOURS: ${RECONCILIATION_WINDOW_HOURS:-24}
       MAX_TICKETS_PER_PURCHASE: ${MAX_TICKETS_PER_PURCHASE:-5}
       ADMIN_USER: ${ADMIN_USER:?ADMIN_USER is required}
       ADMIN_CREDENTIAL_HASH: ${ADMIN_CREDENTIAL_HASH:?ADMIN_CREDENTIAL_HASH is required}
@@ -77,6 +78,19 @@ services:
       start_period: 20s
     depends_on:
       db:
+        condition: service_healthy
+
+  # Emails, expired reservations and reconciliation (operations.md §6).
+  worker:
+    security_opt:
+      - no-new-privileges:true
+    build: *backend_build
+    restart: always
+    environment: *backend_environment
+    working_dir: /app/backend
+    command: ["python", "-m", "src.jobs.worker"]
+    depends_on:
+      backend:
         condition: service_healthy
 
   frontend:

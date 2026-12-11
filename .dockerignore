@@ -1,0 +1,25 @@
+# Every image is built from the repository root, so this is the only ignore file that
+# applies. Local environment files hold credentials and must never reach an image.
+**/.env
+**/.env.*
+.git
+.github
+.venv
+.codegraph
+.atl
+.specify
+audit
+docs
+odd
+orca
+specs
+**/node_modules
+**/.next
+**/.npm-cache
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+backend/build
+backend/tests
+**/npm-debug.log

@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -206,6 +208,27 @@ def release_reservation(
             actor_label=actor_label,
         )
     return True
+
+
+def count_capacity_mismatches(session_factory: Callable[[], AbstractContextManager[Session]]) -> int:
+    """Check the counters of every event; each mismatch is logged as an error (T057)."""
+    with session_factory() as db:
+        event_ids = db.scalars(select(Event.id).where(Event.capacity.is_not(None))).all()
+        db.rollback()
+    mismatches = 0
+    for event_id in event_ids:
+        with session_factory() as db:
+            # The lock stops purchases for an instant, so the counters and the rows that
+            # explain them belong to the same moment.
+            event = db.scalars(
+                select(Event)
+                .where(Event.id == event_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).one()
+            mismatches += not capacity_report(db, event)["consistent"]
+            db.rollback()
+    return mismatches
 
 
 def capacity_report(db: Session, event: Event) -> dict[str, Any]:
