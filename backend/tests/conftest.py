@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,33 @@ def alembic_config(database_url: str):
     return config
 
 
+@contextmanager
+def preserved_environment() -> Iterator[None]:
+    """Undo the variables that ``alembic/env.py`` loads from ``backend/.env``.
+
+    That file may hold real credentials; no test may see them.
+    """
+    before = dict(os.environ)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(before)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_process(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """No test inherits local credentials nor reaches the network."""
+    import httpx
+
+    def refuse(self, request):
+        raise AssertionError(f"a test tried to reach {request.url.host}")
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+    with preserved_environment():
+        yield
+
+
 def reset_schema(engine: Engine) -> None:
     with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
@@ -60,7 +88,8 @@ def migrated_engine() -> Iterator[Engine]:
 
     engine = create_engine(TEST_DATABASE_URL, future=True)
     reset_schema(engine)
-    command.upgrade(alembic_config(TEST_DATABASE_URL), "head")
+    with preserved_environment():
+        command.upgrade(alembic_config(TEST_DATABASE_URL), "head")
     try:
         yield engine
     finally:
@@ -85,10 +114,11 @@ def db_session(migrated_engine: Engine) -> Iterator[Session]:
 def client(migrated_engine: Engine, db_session: Session):
     from fastapi.testclient import TestClient
 
+    from src.config import load_settings
     from src.database import get_db
     from src.main import create_app
 
-    app = create_app()
+    app = create_app(load_settings(env_file=None))  # never the local .env
 
     def _override_get_db() -> Iterator[Session]:
         yield db_session
