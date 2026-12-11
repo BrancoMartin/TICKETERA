@@ -157,7 +157,6 @@ def test_unhandled_error_is_500_without_internal_details(
     "legacy_path",
     [
         ("GET", f"/v1/tickets/qr/{uuid.uuid4()}.png"),
-        ("POST", f"/v1/tickets/{uuid.uuid4()}/validate"),
     ],
 )
 def test_legacy_001_routes_are_not_served(client: TestClient, legacy_path: tuple[str, str]) -> None:

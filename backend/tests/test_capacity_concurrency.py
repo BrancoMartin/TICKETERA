@@ -6,58 +6,17 @@ in teardown, because the rollback-only ``db_session`` cannot be shared across th
 
 from __future__ import annotations
 
-import threading
-import uuid
 from collections import Counter
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
-import pytest
-from conftest import TEST_DATABASE_URL
+from concurrency import run_in_threads
 from factories import make_event, make_payment
-from sqlalchemy import create_engine, delete, func, select
-from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import NullPool
+from sqlalchemy import func, select
 
 from src.api.errors import ApiError
-from src.models import Event, EventAuditLog, Payment, PaymentEvent
+from src.models import Event, Payment, PaymentEvent
 from src.services.capacity import reserve_capacity
 from src.services.expiry import expire_due_reservations
-
-
-@pytest.fixture
-def committed(migrated_engine) -> Iterator[tuple[sessionmaker[Session], list[uuid.UUID]]]:
-    engine: Engine = create_engine(TEST_DATABASE_URL, poolclass=NullPool)
-    factory = sessionmaker(bind=engine, expire_on_commit=False)
-    event_ids: list[uuid.UUID] = []
-    try:
-        yield factory, event_ids
-    finally:
-        with factory() as db:
-            payment_ids = select(Payment.id).where(Payment.event_id.in_(event_ids))
-            db.execute(delete(PaymentEvent).where(PaymentEvent.payment_id.in_(payment_ids)))
-            db.execute(delete(Payment).where(Payment.event_id.in_(event_ids)))
-            db.execute(delete(EventAuditLog).where(EventAuditLog.event_id.in_(event_ids)))
-            db.execute(delete(Event).where(Event.id.in_(event_ids)))
-            db.commit()
-        engine.dispose()
-
-
-def _run_in_threads(count: int, target) -> list:
-    barrier = threading.Barrier(count)
-    results: list = [None] * count
-
-    def worker(index: int) -> None:
-        barrier.wait()
-        results[index] = target()
-
-    threads = [threading.Thread(target=worker, args=(i,)) for i in range(count)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=60)
-    return results
 
 
 def test_concurrent_reservations_never_oversell(committed):
@@ -78,7 +37,7 @@ def test_concurrent_reservations_never_oversell(committed):
                 db.rollback()
                 return exc.code
 
-    outcomes = Counter(_run_in_threads(50, attempt))
+    outcomes = Counter(run_in_threads(50, attempt))
 
     assert outcomes["RESERVED"] == 10
     assert outcomes["SOLD_OUT"] + outcomes["CAPACITY_EXCEEDED"] == 40
@@ -106,7 +65,7 @@ def test_parallel_expiry_releases_a_reservation_only_once(committed):
         db.commit()
         event_ids.append(event.id)
 
-    results = _run_in_threads(2, lambda: expire_due_reservations(factory, now=now))
+    results = run_in_threads(2, lambda: expire_due_reservations(factory, now=now))
 
     assert sum(result.expired for result in results) == 1
     with factory() as db:

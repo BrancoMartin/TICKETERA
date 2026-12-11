@@ -271,3 +271,44 @@ def _reset_login_throttle():
     admin_session._failed_logins.clear()
     yield
     admin_session._failed_logins.clear()
+
+
+@pytest.fixture
+def committed(migrated_engine: Engine):
+    """``(session factory, event ids)`` for tests that need really committed data.
+
+    Independent connections (one per thread) cannot share the rollback-only
+    ``db_session``; the rows of every registered event are deleted on teardown.
+    """
+    import uuid
+
+    from sqlalchemy import delete, select
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import NullPool
+
+    from src.models import (
+        EmailOutbox,
+        Event,
+        EventAuditLog,
+        Payment,
+        PaymentEvent,
+        Ticket,
+        WebhookEvent,
+    )
+
+    engine = create_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    event_ids: list[uuid.UUID] = []
+    try:
+        yield factory, event_ids
+    finally:
+        with factory() as db:
+            payment_ids = select(Payment.id).where(Payment.event_id.in_(event_ids))
+            for model in (PaymentEvent, EmailOutbox, Ticket):
+                db.execute(delete(model).where(model.payment_id.in_(payment_ids)))
+            db.execute(delete(WebhookEvent))
+            for model in (Payment, EventAuditLog):
+                db.execute(delete(model).where(model.event_id.in_(event_ids)))
+            db.execute(delete(Event).where(Event.id.in_(event_ids)))
+            db.commit()
+        engine.dispose()
