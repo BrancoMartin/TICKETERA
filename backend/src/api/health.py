@@ -7,7 +7,7 @@ router = APIRouter()
 
 
 @router.get("/health")
-async def health_check() -> dict:
+def health_check() -> dict:
     db_connected = check_db_connection()
     return {
         "status": "healthy" if db_connected else "degraded",

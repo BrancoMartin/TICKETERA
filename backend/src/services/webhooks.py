@@ -24,6 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..config import Settings
+from ..observability import describe_exception
 from .mercadopago import PaymentProvider, ProviderError, ProviderNotFound
 from .provider_processing import process_provider_payment
 
@@ -215,9 +216,9 @@ def process_notification(
         result = process_provider_payment(db, settings, provider_payment, source=source)
         _mark(db, webhook_id, result.outcome, external_reference=provider_payment.external_reference)
         db.commit()
-    except Exception:
+    except Exception as exc:  # noqa: BLE001 - recorded as ``error`` and retried
         db.rollback()
-        logger.exception("Webhook processing failed: webhook_id=%s", webhook_id)
+        logger.error("Webhook processing failed: webhook_id=%s %s", webhook_id, describe_exception(exc))
         _mark(
             db,
             webhook_id,

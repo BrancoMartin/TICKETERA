@@ -21,8 +21,9 @@ from .api import (
     tickets,
     webhooks,
 )
-from .api.errors import register_error_handlers
+from .api.errors import SECURITY_HEADERS, register_error_handlers
 from .config import Settings, get_settings
+from .observability import RequestLogMiddleware, configure_logging
 from .services.rate_limit import RateLimiter
 
 ADMIN_PATH_PREFIX = "/v1/admin"
@@ -30,6 +31,8 @@ ADMIN_PATH_PREFIX = "/v1/admin"
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    if settings.APP_ENV != "test":
+        configure_logging()
     app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, debug=False)
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
@@ -40,21 +43,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "Accept", "Idempotency-Key", "If-Match"],
-        expose_headers=["Retry-After"],
+        expose_headers=["Retry-After", "X-Request-ID"],
     )
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         """contracts.md §1.7: ``nosniff`` everywhere; admin responses are never cached."""
         response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers.update(SECURITY_HEADERS)
         if request.url.path.startswith(ADMIN_PATH_PREFIX):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
         return response
 
+    app.add_middleware(RequestLogMiddleware)  # added last: it wraps every other middleware
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(public_events.router)

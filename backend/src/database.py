@@ -36,7 +36,10 @@ def get_engine() -> Engine:
     connect_args: dict = {}
     if url.startswith("sqlite"):
         connect_args = {"check_same_thread": False}
-    return create_engine(url, echo=False, pool_pre_ping=True, connect_args=connect_args)
+    # hide_parameters: a failed statement never carries names or emails in its message.
+    return create_engine(
+        url, echo=False, pool_pre_ping=True, connect_args=connect_args, hide_parameters=True
+    )
 
 
 @lru_cache(maxsize=1)

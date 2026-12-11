@@ -5,7 +5,8 @@
 * FastAPI/Pydantic validation errors are normalized to ``400 BAD_REQUEST``. The
   details list only field locations and error types, never the submitted values.
 * Unhandled exceptions return ``500 INTERNAL_ERROR`` with a generic message; the
-  log records only the exception type and the route template (no PII, no tokens).
+  log records only the exception type, its place and the route template (no PII, no
+  tokens). That response is sent outside the middlewares, so it adds their headers.
 """
 
 from __future__ import annotations
@@ -18,7 +19,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from ..observability import REQUEST_ID_HEADER, describe_exception, request_id_var
+
 logger = logging.getLogger(__name__)
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
 
 # contracts.md §1.3: code -> HTTP status.
 ERROR_CODES: dict[str, int] = {
@@ -143,12 +152,17 @@ async def http_error_handler(request: Request, exc: StarletteHTTPException) -> J
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.error(
-        "Unhandled %s on %s %s",
-        type(exc).__name__,
+        "Unhandled error on %s %s: %s",
         request.method,
         _route_template(request),
+        describe_exception(exc),
     )
-    return JSONResponse(status_code=500, content=error_body("Internal error", "INTERNAL_ERROR"))
+    headers = {**SECURITY_HEADERS, "Cache-Control": "no-store"}
+    if request_id := request_id_var.get():
+        headers[REQUEST_ID_HEADER] = request_id
+    return JSONResponse(
+        status_code=500, content=error_body("Internal error", "INTERNAL_ERROR"), headers=headers
+    )
 
 
 def register_error_handlers(app: FastAPI) -> None:
