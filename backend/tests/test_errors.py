@@ -134,6 +134,9 @@ def test_unknown_route_returns_404_envelope(client: TestClient) -> None:
     assert response.json() == {"error": "Resource not found", "code": "NOT_FOUND"}
 
 
+ACTIONS = ("occurrence", "publish", "sales", "unpublish", "validation")
+
+
 def test_wrong_method_returns_envelope(client: TestClient) -> None:
     response = client.delete("/health")
     assert response.status_code == 405
@@ -151,6 +154,41 @@ def test_unhandled_error_is_500_without_internal_details(
     assert "Traceback" not in response.text
     assert "RuntimeError" in caplog.text
     assert PII_EMAIL not in caplog.text
+
+
+def test_only_the_contract_routes_are_served(client: TestClient) -> None:
+    """T086: no legacy route comes back by accident."""
+    served = {
+        (method.upper(), path)
+        for path, operations in client.app.openapi()["paths"].items()
+        for method in operations
+    }
+    event, admin_event = "/v1/events/{slug}", "/v1/admin/events/{slug}"
+    payment = "/v1/admin/payments/{payment_id}"
+    assert served == {
+        ("GET", "/health"),
+        ("GET", "/v1/events"),
+        ("GET", event),
+        ("POST", "/v1/payments/start"),
+        ("GET", "/v1/payments/{payment_id}/status"),
+        ("POST", "/v1/webhooks/mercado-pago"),
+        ("GET", "/v1/tickets/{access_token}"),
+        ("GET", "/v1/tickets/{access_token}/qr.png"),
+        ("POST", "/v1/events/{event_slug}/tickets/{qr_token}/validate"),
+        ("POST", "/v1/tickets/{qr_token}/validate"),
+        ("GET", "/v1/admin/session"),
+        ("POST", "/v1/admin/session"),
+        ("DELETE", "/v1/admin/session"),
+        ("GET", "/v1/admin/events"),
+        ("POST", "/v1/admin/events"),
+        ("GET", admin_event),
+        ("PATCH", admin_event),
+        *{("POST", f"{admin_event}/{action}") for action in ACTIONS},
+        *{("GET", f"{admin_event}/{view}") for view in ("audit", "buyers", "capacity")},
+        ("GET", "/v1/admin/payments"),
+        *{("POST", f"{payment}/{action}") for action in ("reconcile", "resend-email", "review")},
+        ("POST", "/v1/admin/tickets/cancel"),
+    }
 
 
 @pytest.mark.parametrize(
