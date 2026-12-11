@@ -22,6 +22,9 @@ Clarifications applied (logged in odd/tasks/multi-evento-mvp.md):
 * Non-approval states (``pending``/``rejected``...) reported for a payment that was
   released without tickets (``expired``/``rejected``) are recorded without review:
   they carry no money and the buyer may still be on the checkout page.
+* A confirmed full refund of a purchase with tickets cancels its ``active`` tickets and
+  releases their capacity, exactly once (T058, data-model.md §4.5). Used tickets are
+  never touched (P-06) and a late approval never had tickets nor capacity.
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
 from ..config import Settings
-from ..models import Event, Payment, PaymentEvent
+from ..models import Event, Payment, PaymentEvent, Ticket
 from .audit import record_payment_event
 from .capacity import CapacityCounterIncident
 from .expiry import expire_payment
@@ -58,6 +61,7 @@ KNOWN_PROVIDER_STATUSES = IN_PROGRESS | FAILED_ATTEMPT | {
 HELD = ("pending", "in_process")
 RELEASED_NO_TICKETS = ("expired", "rejected")
 WITH_TICKETS = ("approved", "partially_refunded", "refunded", "in_mediation", "charged_back")
+REFUND_CONFIRMED = "REFUND_CONFIRMED"  # tickets.cancellation_reason of a confirmed refund
 MISMATCH_PRECEDENCE = ("REFERENCE_MISMATCH", "AMOUNT_MISMATCH", "CURRENCY_MISMATCH")
 PARTIAL_REFUND = "partial_refund"  # pseudo provider status: approved with a partial refund
 
@@ -524,10 +528,52 @@ class _Context:
             )
         if local in ("approved", "partially_refunded"):
             values = {**base, **_open_review("FULL_REFUND", now=self.now, payment=self.payment)}
-            return self.transition("refunded", values, "FULL_REFUND")
+            changed = self.transition("refunded", values, "FULL_REFUND")
+            if changed:  # only the transition itself applies the effects, so they run once
+                self._apply_refund_effects()
+            return changed
         if local == "refunded":
             return self.update_provider_status()
         return self.unmapped("refunded")
+
+    def _apply_refund_effects(self) -> None:
+        """Cancel the active tickets and release their units (data-model.md §4.5)."""
+        cancelled = self.db.execute(
+            update(Ticket)
+            .where(Ticket.payment_id == self.payment.id, Ticket.status == "active")
+            .values(
+                status="cancelled",
+                cancellation_reason=REFUND_CONFIRMED,
+                cancelled_at=self.now,
+                capacity_released=True,
+                updated_at=func.now(),
+            )
+            .returning(Ticket.id)
+            .execution_options(synchronize_session=False)
+        ).all()
+        units = len(cancelled)
+        if units:
+            released = self.db.execute(
+                update(Event)
+                .where(Event.id == self.payment.event_id, Event.sold_quantity >= units)
+                .values(sold_quantity=Event.sold_quantity - units, updated_at=func.now())
+                .returning(Event.id)
+                .execution_options(synchronize_session=False)
+            ).first()
+            if released is None:
+                logger.critical("Capacity counter incident on refund: payment_id=%s", self.payment.id)
+                raise CapacityCounterIncident(f"sold_quantity does not cover payment {self.payment.id}")
+        record_payment_event(
+            self.db,
+            payment_id=self.payment.id,
+            from_status="refunded",
+            to_status="refunded",
+            source=self.source,
+            reason="REFUND_EFFECTS_APPLIED",
+            actor_label=self.actor_label,
+            provider_status=self.provider.status,
+            merchant_payment_id=self.provider.id,
+        )
 
     def _mark_refund_detected(self) -> None:
         requested = self.db.execute(

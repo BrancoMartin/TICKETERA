@@ -91,9 +91,17 @@ def resend(
     body: ResendBody,
     principal: AdminPrincipal = Depends(require_admin),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(app_settings),
 ) -> dict:
     reason = validate_reason(body.reason)
-    result = resend_email(db, payment_id, actor_label=principal.actor_label, reason=reason, force=body.force)
+    result = resend_email(
+        db,
+        settings,
+        payment_id,
+        actor_label=principal.actor_label,
+        reason=reason,
+        force=body.force,
+    )
     db.commit()
     response: dict[str, Any] = {
         "payment_id": str(result.payment_id),

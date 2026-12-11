@@ -5,7 +5,8 @@ the ``qr_token``, the ``payment_id`` nor other tickets; the email is masked. The
 image is generated server-side and contains only the ``qr_token``.
 
 The link does not expire by time while the event is current (D-16). It answers
-``410 TICKET_ACCESS_ENDED`` after the end of the day following the event (P-04).
+``410 TICKET_ACCESS_ENDED`` after the end of the day following the event (P-04) and
+for tickets cancelled by a confirmed refund (FR-116).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from ..database import get_db
 from ..models import Event, Payment, Ticket
 from ..services.catalog import format_timestamp, not_found
 from ..services.event_access import access_ended
+from ..services.provider_processing import REFUND_CONFIRMED
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1/tickets", tags=["tickets"])
@@ -60,6 +62,8 @@ def _load(db: Session, access_token: str) -> tuple[Ticket, Event]:
         error = not_found()
         error.headers = {**(error.headers or {}), **PRIVATE_HEADERS}
         raise error
+    if ticket.status == "cancelled" and ticket.cancellation_reason == REFUND_CONFIRMED:
+        raise _access_ended("REFUNDED")
     event = db.get_one(Event, ticket.event_id)
     if access_ended(event, datetime.now(UTC)):
         raise _access_ended("EVENT_ENDED")

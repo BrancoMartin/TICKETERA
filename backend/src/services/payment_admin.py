@@ -26,12 +26,13 @@ from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
 from ..api.errors import ApiError
+from ..config import Settings
 from ..models import EmailOutbox, Event, Payment, PaymentEvent, Ticket
 from ..models.payment import POST_APPROVAL_STATUSES
 from .audit import MAX_REASON_LENGTH, record_event_change, record_payment_event
 from .capacity import CapacityCounterIncident
-from .issuance import ticket_count
-from .outbox import TEMPLATE_PURCHASE
+from .issuance import payment_tickets
+from .outbox import TEMPLATE_PURCHASE, build_payload
 from .provider_processing import has_pending_duplicate
 
 ADMIN_SOURCE = "admin"
@@ -84,6 +85,7 @@ class ResendResult:
 
 def resend_email(
     db: Session,
+    settings: Settings,
     payment_id: uuid.UUID,
     *,
     actor_label: str,
@@ -91,11 +93,16 @@ def resend_email(
     force: bool,
     now: datetime | None = None,
 ) -> ResendResult:
-    """Requeue the existing outbox row (never creates rows nor tickets). Caller commits."""
+    """Requeue the existing outbox row (never creates rows nor tickets). Caller commits.
+
+    The message is rebuilt from the current event data and the tickets that are still
+    valid, so a resend after a postponement never repeats the old date.
+    """
     now = now or datetime.now(UTC)
     payment = lock_payment(db, payment_id)
     row = None
-    if ticket_count(db, payment.id):
+    tickets = [ticket for ticket in payment_tickets(db, payment.id) if ticket.status != "cancelled"]
+    if tickets:
         row = db.scalars(
             select(EmailOutbox)
             .where(EmailOutbox.payment_id == payment.id, EmailOutbox.template == TEMPLATE_PURCHASE)
@@ -126,6 +133,7 @@ def resend_email(
             last_error=None,
             last_error_code=None,
             recipient=payment.buyer_email,
+            payload=build_payload(settings, db.get_one(Event, payment.event_id), tickets),
             resent_count=EmailOutbox.resent_count + (1 if manual else 0),
             sent_by=actor_label,
             updated_at=func.now(),
