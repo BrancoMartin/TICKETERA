@@ -3,12 +3,16 @@
 The ``access_token`` is the credential. Responses never include the ticket ``id``,
 the ``qr_token``, the ``payment_id`` nor other tickets; the email is masked. The QR
 image is generated server-side and contains only the ``qr_token``.
+
+The link does not expire by time while the event is current (D-16). It answers
+``410 TICKET_ACCESS_ENDED`` after the end of the day following the event (P-04).
 """
 
 from __future__ import annotations
 
 import io
 import uuid
+from datetime import UTC, datetime
 
 import qrcode
 from fastapi import APIRouter, Depends, Request
@@ -19,6 +23,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Event, Payment, Ticket
 from ..services.catalog import format_timestamp, not_found
+from ..services.event_access import access_ended
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1/tickets", tags=["tickets"])
@@ -35,7 +40,17 @@ def mask_email(email: str) -> str:
     return f"{local[:1]}***@{domain}"
 
 
-def _load(db: Session, access_token: str) -> Ticket:
+def _access_ended(reason: str) -> ApiError:
+    return ApiError(
+        "TICKET_ACCESS_ENDED",
+        410,
+        "The ticket link is no longer valid",
+        details={"reason": reason},
+        headers=PRIVATE_HEADERS,
+    )
+
+
+def _load(db: Session, access_token: str) -> tuple[Ticket, Event]:
     try:
         token = uuid.UUID(access_token)
     except ValueError:
@@ -45,13 +60,15 @@ def _load(db: Session, access_token: str) -> Ticket:
         error = not_found()
         error.headers = {**(error.headers or {}), **PRIVATE_HEADERS}
         raise error
-    return ticket
+    event = db.get_one(Event, ticket.event_id)
+    if access_ended(event, datetime.now(UTC)):
+        raise _access_ended("EVENT_ENDED")
+    return ticket, event
 
 
 @router.get("/{access_token}")
 def ticket_view(access_token: str, request: Request, db: Session = Depends(get_db)) -> JSONResponse:
-    ticket = _load(db, access_token)
-    event = db.get(Event, ticket.event_id)
+    ticket, event = _load(db, access_token)
     payment = db.get(Payment, ticket.payment_id)
     base = (request.app.state.settings.BACKEND_PUBLIC_URL or str(request.base_url)).rstrip("/")
     body = {
@@ -65,6 +82,7 @@ def ticket_view(access_token: str, request: Request, db: Session = Depends(get_d
         "event": {
             "slug": event.slug,
             "name": event.name,
+            "occurrence_status": event.occurrence_status,
             "event_date": event.event_date.isoformat() if event.event_date else None,
             "start_time": event.start_time.isoformat() if event.start_time else None,
             "timezone": event.timezone,
@@ -79,7 +97,7 @@ def ticket_view(access_token: str, request: Request, db: Session = Depends(get_d
 
 @router.get("/{access_token}/qr.png")
 def ticket_qr(access_token: str, db: Session = Depends(get_db)) -> Response:
-    ticket = _load(db, access_token)
+    ticket, _ = _load(db, access_token)
     image = qrcode.make(str(ticket.qr_token), box_size=10, border=2)
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")

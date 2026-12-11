@@ -58,11 +58,12 @@ def test_contract_error_codes_table() -> None:
     assert ERROR_CODES["BAD_REQUEST"] == 400
     assert ERROR_CODES["NOT_FOUND"] == 404
     assert ERROR_CODES["EVENT_ALREADY_PUBLISHED"] == 409
+    assert ERROR_CODES["TICKET_ACCESS_ENDED"] == 410
     assert ERROR_CODES["PAYMENT_VERIFICATION_FAILED"] == 422
     assert ERROR_CODES["RATE_LIMITED"] == 429
     assert ERROR_CODES["INTERNAL_ERROR"] == 500
     assert ERROR_CODES["PAYMENT_PROVIDER_ERROR"] == 502
-    assert len(ERROR_CODES) == 34
+    assert len(ERROR_CODES) == 35
 
 
 def test_api_error_rejects_unknown_code_or_wrong_status() -> None:

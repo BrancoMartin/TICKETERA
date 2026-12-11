@@ -39,6 +39,14 @@ class SalesStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class OccurrenceStatus(StrEnum):
+    """Whether the event takes place (D-06); independent from ``SalesStatus``."""
+
+    SCHEDULED = "scheduled"
+    SUSPENDED = "suspended"
+    POSTPONED = "postponed"
+
+
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 DEFAULT_TIMEZONE = "America/Argentina/Buenos_Aires"
 
@@ -69,6 +77,9 @@ class Event(Base):
     )
     sales_status: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default=text("'draft'")
+    )
+    occurrence_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'scheduled'")
     )
     is_published: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     validation_enabled: Mapped[bool] = mapped_column(
@@ -106,6 +117,10 @@ class Event(Base):
             name="ck_events_sales_status_valid",
         ),
         CheckConstraint(
+            sql_in("occurrence_status", [status.value for status in OccurrenceStatus]),
+            name="ck_events_occurrence_status_valid",
+        ),
+        CheckConstraint(
             "sale_starts_at IS NULL OR sale_ends_at IS NULL OR sale_starts_at < sale_ends_at",
             name="ck_events_sale_window",
         ),
@@ -114,7 +129,8 @@ class Event(Base):
             "name IS NOT NULL AND btrim(name) <> '' "
             "AND btrim(slug) <> '' "
             "AND venue_name IS NOT NULL AND btrim(venue_name) <> '' "
-            "AND event_date IS NOT NULL AND start_time IS NOT NULL "
+            "AND (event_date IS NOT NULL OR occurrence_status <> 'scheduled') "
+            "AND start_time IS NOT NULL "
             "AND capacity IS NOT NULL AND price IS NOT NULL AND price > 0)",
             name="ck_events_published_requires_data",
         ),

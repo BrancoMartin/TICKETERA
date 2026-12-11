@@ -5,6 +5,8 @@
   updated, one later read classifies the failure (``NOT_FOUND`` for unpublished,
   ``EVENT_NOT_ON_SALE``, ``SOLD_OUT`` or ``CAPACITY_EXCEEDED``). The caller inserts
   the ``payments`` row (``reservation_status = 'held'``) in the same transaction.
+  A suspended event, a postponed event without a date and an event that already took
+  place never sell, whatever ``sales_status`` says (owner decisions of 2026-12-11).
 * ``release_reservation`` moves a reservation ``held -> released`` exactly once
   (invariant 5); it is conditioned on ``reservation_status = 'held'`` and never
   touches a ``converted`` reservation. The counter decrement is guarded
@@ -28,6 +30,7 @@ from ..models import Event, Payment, Ticket
 from ..models.payment import HELD_STATUSES
 from .audit import record_payment_event
 from .catalog import available_quantity, not_found
+from .event_access import access_ended, sellable_date_condition
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +71,8 @@ def reserve_capacity(
             Event.id == event_id,
             Event.is_published.is_(True),
             Event.sales_status == "on_sale",
+            Event.occurrence_status != "suspended",
+            sellable_date_condition(now),
             Event.capacity.is_not(None),
             or_(Event.sale_starts_at.is_(None), Event.sale_starts_at <= now),
             or_(Event.sale_ends_at.is_(None), Event.sale_ends_at > now),
@@ -88,6 +93,9 @@ def _raise_reservation_failure(db: Session, event_id: uuid.UUID, now: datetime) 
         select(
             Event.is_published,
             Event.sales_status,
+            Event.occurrence_status,
+            Event.event_date,
+            Event.timezone,
             Event.capacity,
             Event.sale_starts_at,
             Event.sale_ends_at,
@@ -96,11 +104,17 @@ def _raise_reservation_failure(db: Session, event_id: uuid.UUID, now: datetime) 
     ).first()
     if row is None or not row.is_published:
         raise not_found()
+    if row.occurrence_status == "suspended":
+        raise _not_on_sale("SUSPENDED")
     if row.sales_status != "on_sale":
         raise _not_on_sale(_NOT_ON_SALE_REASON.get(row.sales_status, "CLOSED"))
     if row.sale_starts_at is not None and row.sale_starts_at > now:
         raise _not_on_sale("SALE_NOT_STARTED")
     if row.sale_ends_at is not None and row.sale_ends_at <= now:
+        raise _not_on_sale("SALE_ENDED")
+    if row.event_date is None:
+        raise _not_on_sale("POSTPONED")
+    if access_ended(row, now):
         raise _not_on_sale("SALE_ENDED")
     if row.capacity is None:  # unreachable: published events always have capacity
         raise _not_on_sale("CLOSED")

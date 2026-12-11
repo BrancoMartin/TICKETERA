@@ -123,6 +123,7 @@ def test_draft_event_with_pending_data_is_accepted(db_session: Session) -> None:
             "ck_events_capacity_invariant",
         ),
         ({"sales_status": "sold_out"}, "ck_events_sales_status_valid"),
+        ({"occurrence_status": "cancelled"}, "ck_events_occurrence_status_valid"),
         (
             {
                 "sale_starts_at": datetime(2030, 1, 2, tzinfo=UTC),

@@ -1,7 +1,7 @@
 """SQLAlchemy models of the multi-event schema (data-model.md §3). No Promotion model."""
 
 from .email_outbox import EmailOutbox, EmailStatus
-from .event import Event, SalesStatus
+from .event import Event, OccurrenceStatus, SalesStatus
 from .event_audit_log import EventAuditLog
 from .payment import (
     Payment,
@@ -19,6 +19,7 @@ __all__ = [
     "EmailStatus",
     "Event",
     "EventAuditLog",
+    "OccurrenceStatus",
     "Payment",
     "PaymentEvent",
     "PaymentEventSource",

@@ -166,15 +166,6 @@ def _refund_requested_open(db: Session, payment_id: uuid.UUID) -> bool:
     return not detected
 
 
-def occurrence_status(event: Event) -> str:
-    """Event occurrence status (D-06, FR-131).
-
-    The ``occurrence_status`` column arrives with T110; until then every event is
-    ``scheduled`` and a purchase with tickets is not refundable.
-    """
-    return getattr(event, "occurrence_status", None) or "scheduled"
-
-
 def _update_review(db: Session, payment: Payment, values: dict[str, Any]) -> None:
     db.execute(
         update(Payment)
@@ -237,7 +228,7 @@ def resolve_review(
             if (
                 payment.status not in POST_APPROVAL_STATUSES
                 or payment.status == "refunded"
-                or occurrence_status(event) not in REFUNDABLE_OCCURRENCE
+                or event.occurrence_status not in REFUNDABLE_OCCURRENCE
                 or used
             ):
                 raise _state_conflict(

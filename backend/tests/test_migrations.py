@@ -50,11 +50,10 @@ def _public_tables(engine: Engine) -> set[str]:
 def test_migrations_have_a_single_head() -> None:
     script = ScriptDirectory.from_config(alembic_config(TEST_DATABASE_URL))
     heads = script.get_heads()
-    assert heads == ["0002"]
+    assert heads == ["0003"]
     revisions = list(script.walk_revisions())
-    assert [rev.revision for rev in revisions] == ["0002", "0001"]
-    assert revisions[0].down_revision == "0001"
-    assert revisions[1].down_revision is None
+    assert [rev.revision for rev in revisions] == ["0003", "0002", "0001"]
+    assert [rev.down_revision for rev in revisions] == ["0002", "0001", None]
 
 
 def test_upgrade_downgrade_upgrade_on_scratch_database(scratch_database_url: str) -> None:
@@ -64,7 +63,7 @@ def test_upgrade_downgrade_upgrade_on_scratch_database(scratch_database_url: str
         command.upgrade(config, "head")
         assert _public_tables(engine) == EXPECTED_TABLES | {"alembic_version"}
         with engine.connect() as conn:
-            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
             # The new database starts empty: no seed, no imported data.
             for table in EXPECTED_TABLES:
                 assert conn.scalar(text(f"SELECT count(*) FROM {table}")) == 0
@@ -254,10 +253,46 @@ def test_downgrade_to_0001_refuses_with_several_published_events(scratch_databas
             command.downgrade(config, "0001")
 
         with engine.connect() as conn:
-            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0002"
+            # One transaction for the whole downgrade: nothing was reverted.
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
             assert conn.scalar(text("SELECT count(*) FROM events WHERE is_published")) == 2
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM events"))
         command.downgrade(config, "base")
+    finally:
+        engine.dispose()
+
+
+def test_occurrence_migration_keeps_events_and_protects_its_downgrade(scratch_database_url: str) -> None:
+    config = alembic_config(scratch_database_url)
+    engine = create_engine(scratch_database_url)
+    try:
+        command.upgrade(config, "0002")
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO events (id, slug, name, venue_name, event_date, start_time, capacity, "
+                    "price, is_published, sales_status) VALUES (gen_random_uuid(), 'existing', 'Event', "
+                    "'Venue', '2030-01-01', '20:00', 10, 100, true, 'on_sale')"
+                )
+            )
+        command.upgrade(config, "0003")
+        with engine.begin() as conn:
+            row = conn.execute(text("SELECT occurrence_status, event_date::text FROM events")).one()
+            assert tuple(row) == ("scheduled", "2030-01-01")
+            conn.execute(
+                text("UPDATE events SET occurrence_status = 'postponed', event_date = NULL")
+            )
+
+        with pytest.raises(RuntimeError, match="1 events are suspended or postponed"):
+            command.downgrade(config, "0002")
+
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE events SET occurrence_status = 'scheduled', event_date = '2030-02-01'")
+            )
+        command.downgrade(config, "0002")
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT event_date::text FROM events")) == "2030-02-01"
     finally:
         engine.dispose()

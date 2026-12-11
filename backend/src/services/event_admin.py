@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -31,7 +31,7 @@ from sqlalchemy.sql.dml import Update
 
 from ..api.errors import ApiError
 from ..models import Event
-from ..models.event import SLUG_PATTERN
+from ..models.event import SLUG_PATTERN, OccurrenceStatus
 from .audit import record_event_change, validate_reason
 from .catalog import THEME_COLOR_RE, THEME_KEYS, get_admin_event
 
@@ -495,6 +495,74 @@ def change_sales_status(
     return event, True
 
 
+def _occurrence_changes(
+    event: Event, target: str, schedule: dict[str, date | time | None], now: datetime
+) -> dict[str, Any]:
+    """Columns that change when ``event`` moves to ``target`` (empty when nothing changes).
+
+    ``schedule`` only holds the fields the operator sent. Moving to ``postponed`` without
+    a date leaves it to be confirmed (P-05); repeating the current status without sending
+    a field changes nothing.
+    """
+    if target != OccurrenceStatus.POSTPONED:
+        for field in schedule:
+            raise _invalid(field, "ONLY_WHEN_POSTPONED")
+    elif target != event.occurrence_status:
+        schedule = {"event_date": None, **schedule}
+
+    new_date = schedule.get("event_date")
+    if new_date is not None and new_date < now.astimezone(ZoneInfo(event.timezone)).date():
+        raise _invalid("event_date", "PAST_DATE")
+    if event.is_published and "start_time" in schedule and schedule["start_time"] is None:
+        raise _invalid("start_time", "REQUIRED_WHEN_PUBLISHED")
+    if target == OccurrenceStatus.SCHEDULED and event.is_published and event.event_date is None:
+        raise ApiError(
+            "MISSING_EVENT_DATA",
+            422,
+            "The event is missing required data",
+            details={"missing": ["event_date"]},
+        )
+    wanted = {"occurrence_status": target, **schedule}
+    return {field: value for field, value in wanted.items() if getattr(event, field) != value}
+
+
+def set_occurrence_status(
+    db: Session,
+    slug: str,
+    *,
+    target: str,
+    schedule: dict[str, date | time | None],
+    reason: Any,
+    if_match: int,
+    actor_label: str,
+    now: datetime | None = None,
+) -> tuple[Event, bool]:
+    """Mark the event scheduled, suspended or postponed (contracts.md §7.11; D-06, FR-131).
+
+    Never cancels tickets, starts refunds nor releases capacity.
+    """
+    reason = validate_reason(reason)
+    if target not in {status.value for status in OccurrenceStatus}:
+        raise _invalid("occurrence_status")
+    event = get_admin_event(db, slug, for_update=True)
+    _check_version(event, if_match)
+    changes = _occurrence_changes(event, target, schedule, now or datetime.now(UTC))
+    if not changes:
+        return event, False
+    before = {field: getattr(event, field) for field in changes}
+    _apply(db, event, if_match, changes)
+    record_event_change(
+        db,
+        event_id=event.id,
+        actor_label=actor_label,
+        action="event.occurrence",
+        reason=reason,
+        before=before,
+        after=changes,
+    )
+    return event, True
+
+
 def set_validation_enabled(
     db: Session,
     slug: str,
@@ -533,6 +601,7 @@ __all__ = [
     "guarded_event_update",
     "missing_publish_data",
     "publish_event",
+    "set_occurrence_status",
     "set_validation_enabled",
     "translate_integrity_error",
     "unpublish_event",

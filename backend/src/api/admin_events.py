@@ -1,4 +1,4 @@
-"""Administrative events API (contracts.md §7.1-§7.5, §7.7, §7.8; T024).
+"""Administrative events API (contracts.md §7.1-§7.5, §7.7, §7.8, §7.11; T024, T110).
 
 ``GET /v1/admin/events`` and ``POST /v1/admin/events`` are not in contracts.md §7:
 they close an SDD gap (the owner must load the initial event from the panel,
@@ -81,6 +81,24 @@ class ValidationBody(BaseModel):
 
     enabled: StrictBool
     reason: str | None = None
+
+
+class OccurrenceBody(BaseModel):
+    """``event_date``/``start_time`` carry the new schedule of a postponed event."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    occurrence_status: str
+    event_date: date | None = None
+    start_time: time | None = None
+    reason: str | None = None
+
+    def schedule(self) -> dict[str, date | time | None]:
+        return {
+            name: getattr(self, name)
+            for name in ("event_date", "start_time")
+            if name in self.model_fields_set
+        }
 
 
 def parse_if_match(value: str | None, *, required: bool) -> int | None:
@@ -246,6 +264,29 @@ def change_validation(
         enabled=body.enabled,
         reason=body.reason,
         if_match=parse_if_match(if_match, required=False),
+        actor_label=principal.actor_label,
+    )
+    db.commit()
+    return _state_response(event, changed)
+
+
+@router.post("/{slug}/occurrence")
+def change_occurrence(
+    slug: str,
+    body: OccurrenceBody,
+    if_match: str | None = Header(None, alias="If-Match"),
+    principal: AdminPrincipal = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    get_admin_event(db, slug)
+    version = parse_if_match(if_match, required=True)
+    event, changed = event_admin.set_occurrence_status(
+        db,
+        slug,
+        target=body.occurrence_status,
+        schedule=body.schedule(),
+        reason=body.reason,
+        if_match=version,  # type: ignore[arg-type]
         actor_label=principal.actor_label,
     )
     db.commit()
