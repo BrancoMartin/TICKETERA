@@ -260,11 +260,16 @@ class SmtpSender:
                 if settings.SMTP_USER and settings.SMTP_PASSWORD:
                     server.login(settings.SMTP_USER, settings.SMTP_PASSWORD.get_secret_value())
                 server.send_message(message)
-        except smtplib.SMTPRecipientsRefused:
-            raise PermanentEmailError("RECIPIENT_REFUSED") from None
-        except smtplib.SMTPResponseException as exc:
-            if 500 <= exc.smtp_code < 600:
+        except smtplib.SMTPRecipientsRefused as exc:
+            if all(code >= 500 for code, _ in exc.recipients.values()):
+                raise PermanentEmailError("RECIPIENT_REFUSED") from None
+            raise TransientEmailError("RECIPIENT_DEFERRED") from None
+        except smtplib.SMTPDataError as exc:
+            if exc.smtp_code >= 500:
                 raise PermanentEmailError(f"SMTP_{exc.smtp_code}") from None
+            raise TransientEmailError(f"SMTP_{exc.smtp_code}") from None
+        except smtplib.SMTPResponseException as exc:
+            # Login, sender or connection refused: the account is wrong, not this message.
             raise TransientEmailError(f"SMTP_{exc.smtp_code}") from None
         except (smtplib.SMTPException, OSError) as exc:
             raise TransientEmailError(type(exc).__name__) from None
