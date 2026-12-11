@@ -14,12 +14,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import text
@@ -30,7 +28,6 @@ from .mercadopago import PaymentProvider, ProviderError, ProviderNotFound
 from .provider_processing import process_provider_payment
 
 logger = logging.getLogger(__name__)
-security_log = logging.getLogger("security")
 
 PAYMENT_TOPICS = frozenset({"payment"})
 
@@ -43,31 +40,6 @@ class InvalidSignature(Exception):
 class WebhookOutcome:
     http_status: int
     body: dict[str, Any]
-
-
-def truncate_ip(ip: str | None) -> str | None:
-    if not ip:
-        return None
-    try:
-        address = ipaddress.ip_address(ip)
-    except ValueError:
-        return None
-    prefix = 24 if address.version == 4 else 48
-    return str(ipaddress.ip_network(f"{ip}/{prefix}", strict=False).network_address)
-
-
-def log_invalid_signature(route: str, ip: str | None, reason: str) -> None:
-    security_log.warning(
-        json.dumps(
-            {
-                "event": "webhook_signature_invalid",
-                "route": route,
-                "ip": truncate_ip(ip),
-                "received_at": datetime.now(UTC).isoformat(),
-                "reason": reason,
-            }
-        )
-    )
 
 
 def _parse_signature_header(header: str) -> dict[str, str]:

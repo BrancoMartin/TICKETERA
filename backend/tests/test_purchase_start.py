@@ -147,6 +147,7 @@ def test_missing_slug_without_on_sale_event_is_event_required(shop):
 
 
 def test_payload_validation_codes(shop, on_sale_event):
+    shop.app.state.settings.RATE_LIMIT_PURCHASE_EMAIL = 1000  # every case shares one email
     cases = [
         ({"quantity": 0}, "INVALID_QUANTITY"),
         ({"quantity": 6}, "INVALID_QUANTITY"),

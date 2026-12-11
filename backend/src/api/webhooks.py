@@ -11,14 +11,14 @@ from starlette.concurrency import run_in_threadpool
 
 from ..config import Settings
 from ..database import get_db
+from ..services.security_log import log_security_event
 from ..services.webhooks import (
     InvalidSignature,
     extract_notification,
     handle_webhook,
-    log_invalid_signature,
     verify_signature,
 )
-from .deps import app_settings, payment_provider_factory
+from .deps import app_settings, client_ip, payment_provider_factory
 
 ROUTE = "/v1/webhooks/mercado-pago"
 router = APIRouter(tags=["webhooks"])
@@ -48,8 +48,7 @@ async def mercado_pago_webhook(
             data_id=data_id,
         )
     except InvalidSignature as exc:
-        client_ip = request.client.host if request.client else None
-        log_invalid_signature(ROUTE, client_ip, str(exc))
+        log_security_event("webhook_signature_invalid", route=ROUTE, ip=client_ip(request), reason=str(exc))
         return JSONResponse(
             status_code=400, content={"error": "Firma inválida", "code": "INVALID_SIGNATURE"}
         )

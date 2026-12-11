@@ -27,9 +27,10 @@ from ..services.buyers import mask_email
 from ..services.catalog import format_timestamp, not_found
 from ..services.event_access import access_ended
 from ..services.provider_processing import REFUND_CONFIRMED
+from .deps import limit_ticket_view
 from .errors import ApiError
 
-router = APIRouter(prefix="/v1/tickets", tags=["tickets"])
+router = APIRouter(prefix="/v1/tickets", tags=["tickets"], dependencies=[Depends(limit_ticket_view)])
 
 PRIVATE_HEADERS = {
     "Cache-Control": "no-store",

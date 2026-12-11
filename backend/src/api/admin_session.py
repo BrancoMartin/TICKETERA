@@ -7,7 +7,7 @@ logged without any credential material.
 
 from __future__ import annotations
 
-import logging
+import math
 import time
 from datetime import UTC, datetime
 
@@ -20,17 +20,18 @@ from ..database import get_db
 from ..services import admin_auth
 from ..services.audit import record_auth_event
 from ..services.catalog import format_timestamp
+from ..services.security_log import log_security_event
 from .deps import (
     AdminPrincipal,
     app_settings,
     clear_session_cookie,
+    client_ip,
     forbid_scanner_credential,
+    rate_limited,
     require_admin,
     set_session_cookie,
 )
 from .errors import ApiError
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/admin/session", tags=["admin-session"])
 
@@ -65,14 +66,18 @@ def login(
     settings: Settings = Depends(app_settings),
 ) -> dict:
     forbid_scanner_credential(request, settings)
-    client_key = request.client.host if request.client else "unknown"
+    client_key = client_ip(request) or "unknown"
     now_ts = time.monotonic()
-    if len(_recent_failures(client_key, now_ts)) >= MAX_FAILED_LOGINS:
-        raise ApiError("RATE_LIMITED", 429, "Too many requests")
+    failures = _recent_failures(client_key, now_ts)
+    if len(failures) >= MAX_FAILED_LOGINS:
+        # The block ends when the oldest counted failure leaves the window.
+        raise rate_limited(max(1, math.ceil(FAILED_LOGIN_WINDOW_SECONDS - (now_ts - failures[0]))))
     actor = admin_auth.authenticate(settings, body.username, body.password)
     if actor is None:
         _failed_logins.setdefault(client_key, []).append(now_ts)
-        logger.info("Administrative login rejected")
+        log_security_event(
+            "admin_auth_failed", route="/v1/admin/session", ip=client_key, reason="invalid credentials"
+        )
         raise ApiError("INVALID_CREDENTIALS", 401, "Invalid credentials")
     _failed_logins.pop(client_key, None)
     now = datetime.now(UTC)

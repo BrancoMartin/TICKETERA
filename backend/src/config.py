@@ -164,8 +164,16 @@ class Settings(BaseSettings):
     # reservation lasts 15 minutes and only immediate-credit methods are enabled (D-18).
     RECONCILIATION_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
 
-    # Scanner (post-MVP, D-20): never required while the scanner is disabled.
+    # Scanner credential (contracts.md §6): without it every validation answers 401.
     SCANNER_SECRET: SecretStr | None = None
+
+    # Requests per minute and process (contracts.md §1.6; owner decision of 2026-12-11).
+    # People on the same mobile network or venue Wi-Fi share one public IP.
+    RATE_LIMIT_PURCHASE_IP: int = Field(default=60, ge=1)
+    RATE_LIMIT_PURCHASE_EMAIL: int = Field(default=5, ge=1)
+    RATE_LIMIT_PUBLIC_IP: int = Field(default=300, ge=1)
+    RATE_LIMIT_ADMIN: int = Field(default=60, ge=1)
+    RATE_LIMIT_SCANNER: int = Field(default=120, ge=1)
 
     # Administrative credential (D-11): single credential, hash only.
     ADMIN_USER: str | None = None

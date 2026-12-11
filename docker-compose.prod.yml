@@ -41,8 +41,14 @@ services:
       MAX_TICKETS_PER_PURCHASE: ${MAX_TICKETS_PER_PURCHASE:-5}
       ADMIN_USER: ${ADMIN_USER:?ADMIN_USER is required}
       ADMIN_CREDENTIAL_HASH: ${ADMIN_CREDENTIAL_HASH:?ADMIN_CREDENTIAL_HASH is required}
-      # Scanner is post-MVP (D-20): optional while disabled.
+      # Optional: without it every ticket validation answers 401.
       SCANNER_SECRET: ${SCANNER_SECRET:-}
+      # Requests per minute and worker process (contracts.md §1.6).
+      RATE_LIMIT_PURCHASE_IP: ${RATE_LIMIT_PURCHASE_IP:-60}
+      RATE_LIMIT_PURCHASE_EMAIL: ${RATE_LIMIT_PURCHASE_EMAIL:-5}
+      RATE_LIMIT_PUBLIC_IP: ${RATE_LIMIT_PUBLIC_IP:-300}
+      RATE_LIMIT_ADMIN: ${RATE_LIMIT_ADMIN:-60}
+      RATE_LIMIT_SCANNER: ${RATE_LIMIT_SCANNER:-120}
       SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
       SMTP_PORT: ${SMTP_PORT:?SMTP_PORT is required}
       SMTP_USER: ${SMTP_USER:?SMTP_USER is required}
@@ -52,7 +58,8 @@ services:
       [
         "sh",
         "-c",
-        "alembic upgrade head && uvicorn src.main:app --app-dir backend --host 0.0.0.0 --port 8000 --workers 2",
+        # Only Caddy reaches this port, so its X-Forwarded-For is the real client address.
+        "alembic upgrade head && uvicorn src.main:app --app-dir backend --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips '127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'",
       ]
     healthcheck:
       test:

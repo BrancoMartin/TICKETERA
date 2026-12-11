@@ -23,6 +23,7 @@ from .api import (
 )
 from .api.errors import register_error_handlers
 from .config import Settings, get_settings
+from .services.rate_limit import RateLimiter
 
 ADMIN_PATH_PREFIX = "/v1/admin"
 
@@ -31,13 +32,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, debug=False)
     app.state.settings = settings
+    app.state.rate_limiter = RateLimiter()
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "Accept"],
+        allow_headers=["Content-Type", "Authorization", "Accept", "Idempotency-Key", "If-Match"],
+        expose_headers=["Retry-After"],
     )
 
     @app.middleware("http")

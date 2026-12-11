@@ -16,13 +16,19 @@ from ..models import Payment
 from ..services.catalog import not_found
 from ..services.payment_status import status_view
 from ..services.purchase import start_purchase
-from .deps import app_settings, payment_provider_factory
+from .deps import (
+    app_settings,
+    enforce_limit,
+    limit_payment_status,
+    limit_purchase_ip,
+    payment_provider_factory,
+)
 from .errors import ApiError
 
 router = APIRouter(prefix="/v1/payments", tags=["payments"])
 
 
-@router.post("/start")
+@router.post("/start", dependencies=[Depends(limit_purchase_ip)])
 async def start(
     request: Request,
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -35,6 +41,11 @@ async def start(
         body = json.loads(raw or b"null")
     except ValueError:
         raise ApiError("BAD_REQUEST", 400, "The request body is not valid JSON") from None
+    email = body.get("buyer_email") if isinstance(body, dict) else None
+    if isinstance(email, str) and email.strip():
+        enforce_limit(
+            request, "purchase_email", email.strip().lower()[:254], settings.RATE_LIMIT_PURCHASE_EMAIL
+        )
     # Database and provider calls are blocking: keep them out of the event loop.
     return await run_in_threadpool(
         start_purchase,
@@ -56,7 +67,7 @@ class _LazyProvider:
         return getattr(self._factory(), name)
 
 
-@router.get("/{payment_id}/status")
+@router.get("/{payment_id}/status", dependencies=[Depends(limit_payment_status)])
 def payment_status(payment_id: str, db: Session = Depends(get_db)) -> dict:
     try:
         parsed = uuid.UUID(payment_id)

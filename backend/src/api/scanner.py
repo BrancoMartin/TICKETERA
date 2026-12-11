@@ -16,7 +16,7 @@ from ..config import Settings
 from ..database import get_db
 from ..services import admin_auth
 from ..services.entry import MESSAGES, EntryResult, ticket_ref, validate_entry
-from .deps import app_settings
+from .deps import app_settings, enforce_limit
 from .errors import ApiError
 
 router = APIRouter(tags=["scanner"])
@@ -27,6 +27,7 @@ NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 def require_scanner(request: Request, settings: Settings = Depends(app_settings)) -> None:
     if not admin_auth.is_scanner_credential(settings, request.headers.get("authorization")):
         raise ApiError("UNAUTHORIZED", 401, "Authentication required")
+    enforce_limit(request, "scanner", "scanner", settings.RATE_LIMIT_SCANNER)
 
 
 def _view(result: EntryResult) -> dict[str, Any]:

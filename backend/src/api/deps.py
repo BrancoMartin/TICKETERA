@@ -5,11 +5,13 @@
 1. A request presenting the scanner credential -> ``403 FORBIDDEN``.
 2. Missing, forged, expired or idle session cookie -> ``401 UNAUTHORIZED`` (the
    cookie is cleared when one was sent).
-3. Otherwise the cookie is re-issued with ``last`` updated (inactivity window).
+3. Over the administration limit -> ``429 RATE_LIMITED`` (only valid sessions count).
+4. Otherwise the cookie is re-issued with ``last`` updated (inactivity window).
 """
 
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -23,6 +25,50 @@ from .errors import ApiError
 
 def app_settings(request: Request) -> Settings:
     return request.app.state.settings
+
+
+def client_ip(request: Request) -> str | None:
+    """Address of the client (behind the proxy, uvicorn resolves ``X-Forwarded-For``)."""
+    return request.client.host if request.client else None
+
+
+def _ip_key(request: Request) -> str:
+    """An IPv6 customer controls a whole /64, so that network is one client."""
+    ip = client_ip(request) or "unknown"
+    try:
+        address = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if address.version == 6:
+        return str(ipaddress.ip_network(f"{address}/64", strict=False).network_address)
+    return ip
+
+
+def rate_limited(retry_after: int) -> ApiError:
+    return ApiError(
+        "RATE_LIMITED",
+        429,
+        "Too many requests",
+        headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
+    )
+
+
+def enforce_limit(request: Request, bucket: str, key: str, limit: int) -> None:
+    retry_after = request.app.state.rate_limiter.hit(bucket, key, limit)
+    if retry_after is not None:
+        raise rate_limited(retry_after)
+
+
+def limit_purchase_ip(request: Request, settings: Settings = Depends(app_settings)) -> None:
+    enforce_limit(request, "purchase_ip", _ip_key(request), settings.RATE_LIMIT_PURCHASE_IP)
+
+
+def limit_payment_status(request: Request, settings: Settings = Depends(app_settings)) -> None:
+    enforce_limit(request, "payment_status", _ip_key(request), settings.RATE_LIMIT_PUBLIC_IP)
+
+
+def limit_ticket_view(request: Request, settings: Settings = Depends(app_settings)) -> None:
+    enforce_limit(request, "ticket_view", _ip_key(request), settings.RATE_LIMIT_PUBLIC_IP)
 
 
 def payment_provider_factory(request: Request):
@@ -93,6 +139,7 @@ def require_admin(
     except admin_auth.SessionInvalid:
         headers = _clear_cookie_header() if token else None
         raise ApiError("UNAUTHORIZED", 401, "Authentication required", headers=headers) from None
+    enforce_limit(request, "admin", claims["sub"], settings.RATE_LIMIT_ADMIN)
     claims = admin_auth.touch(claims, now)
     set_session_cookie(
         response, admin_auth.sign_claims(settings, claims), admin_auth.cookie_max_age(claims, now)
