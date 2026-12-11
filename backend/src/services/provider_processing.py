@@ -23,8 +23,9 @@ Clarifications applied (logged in odd/tasks/multi-evento-mvp.md):
   released without tickets (``expired``/``rejected``) are recorded without review:
   they carry no money and the buyer may still be on the checkout page.
 * A confirmed full refund of a purchase with tickets cancels its ``active`` tickets and
-  releases their capacity, exactly once (T058, data-model.md §4.5). Used tickets are
-  never touched (P-06) and a late approval never had tickets nor capacity.
+  releases their capacity, exactly once (T058, data-model.md §4.5), also when it ends a
+  mediation or a chargeback (FR-116). Used tickets are never touched (P-06) and a late
+  approval never had tickets nor capacity.
 """
 
 from __future__ import annotations
@@ -531,10 +532,12 @@ class _Context:
                 {**base, "review_required": False, "review_resolved_at": self.now, "review_resolution": "LATE_REFUNDED"},
                 "LATE_REFUNDED",
             )
-        if local in ("approved", "partially_refunded"):
+        if local in ("approved", "partially_refunded", "in_mediation", "charged_back"):
             values = {**base, **_open_review("FULL_REFUND", now=self.now, payment=self.payment)}
             changed = self.transition("refunded", values, "FULL_REFUND")
-            if changed:  # only the transition itself applies the effects, so they run once
+            # Only the transition applies the effects, so they run once; a purchase that was
+            # never converted (late approval) has neither tickets nor capacity.
+            if changed and self.payment.reservation_status == "converted":
                 self._apply_refund_effects()
             return changed
         if local == "refunded":
