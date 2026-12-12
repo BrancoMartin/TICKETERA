@@ -984,6 +984,18 @@ a {
   font-size: 0.94rem;
 }
 
+.event-card__notice {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--white);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
 .meta-list {
   display: grid;
   gap: 6px;
@@ -1514,6 +1526,100 @@ textarea.input {
 }
 
 /* ==========================================================================
+   Refund confirmation (/devolucion/[token])
+   ========================================================================== */
+.refund-view {
+  display: grid;
+  gap: 24px;
+}
+
+.refund-view__header {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.refund-view__title {
+  margin: 0;
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.refund-view__details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.refund-view__detail {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.refund-view__label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.refund-view__value {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.refund-view__value--amount {
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.refund-view__confirm {
+  display: grid;
+  gap: 16px;
+}
+
+.refund-view__text {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.refund-view__error {
+  margin: 0;
+}
+
+.refund-view__outcome {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--white);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.refund-view__outcome--not-eligible {
+  border-left-color: var(--gray-500);
+}
+
+.refund-view__outcome-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* ==========================================================================
    Admin
    ========================================================================== */
 .admin-grid {
@@ -1584,6 +1690,143 @@ textarea.input {
 
 .login .card__title {
   margin: 0;
+}
+
+/* Admin: refund queue summary of an event */
+.admin-item__refunds {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.admin-item__refunds-title {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.admin-item__refund-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px 18px;
+  margin: 0;
+}
+
+.admin-item__refund {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.admin-item__refund-label {
+  color: var(--ink-soft);
+  font-size: 0.86rem;
+}
+
+.admin-item__refund-value {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Failed refunds need attention: inverted chip, plus the note below (not color alone). */
+.admin-item__refund--alert {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--white);
+}
+
+.admin-item__refund--alert .admin-item__refund-label,
+.admin-item__refund--alert .admin-item__refund-value {
+  color: var(--black);
+}
+
+.admin-item__refunds-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
+.admin-item__cancel {
+  margin-left: auto;
+}
+
+/* Admin: typed confirmation before cancelling an event */
+.cancel-event {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: #0b0b0e;
+}
+
+.cancel-event__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.cancel-event__warning {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--white);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cancel-event__warning-lead {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.cancel-event__consequences {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+}
+
+.cancel-event__consequence {
+  line-height: 1.5;
+}
+
+.cancel-event__slug {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.cancel-event__error {
+  margin: 0;
+}
+
+.cancel-event__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (min-width: 561px) {
+  .admin-item__refund-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ==========================================================================
@@ -2195,6 +2438,153 @@ textarea.input {
   cursor: pointer;
   font-weight: 700;
   color: var(--f-ink);
+}
+
+/* ==========================================================================
+   Event status notice & refund request (cancelled / suspended / postponed)
+   ========================================================================== */
+.event-status-notice {
+  display: grid;
+  gap: 12px;
+  padding: 22px 20px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--white);
+  border-radius: var(--radius);
+  background: var(--surface-soft);
+  box-shadow: var(--shadow-sm);
+}
+
+.event-status-notice__eyebrow {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.event-status-notice__title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.event-status-notice__text {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.event-status-notice--cancelled .event-status-notice__text {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Festival theme: same card language as the ticket stubs, with a status stripe. */
+.event-status-notice--festival {
+  position: relative;
+  z-index: 1;
+  margin: 30px 0 0;
+  padding: 24px 22px;
+  border: 3px solid var(--f-ink);
+  border-left: 10px solid var(--f-orange);
+  border-radius: 18px;
+  background: var(--f-cream);
+  box-shadow: 8px 8px 0 rgba(44, 29, 19, 0.18);
+  color: var(--f-ink);
+}
+
+.event-status-notice--festival.event-status-notice--cancelled {
+  border-left-color: var(--f-red);
+}
+
+.event-status-notice--festival .event-status-notice__eyebrow {
+  color: var(--f-red);
+}
+
+.event-status-notice--festival .event-status-notice__title {
+  color: var(--f-ink);
+  font-family: var(--font-festival);
+  font-size: clamp(1.6rem, 4.6vw, 2.1rem);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.event-status-notice--festival .event-status-notice__text {
+  color: var(--f-ink-soft);
+}
+
+.event-status-notice--festival.event-status-notice--cancelled .event-status-notice__text {
+  color: var(--f-ink);
+}
+
+.refund-request {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.refund-request__toggle {
+  touch-action: manipulation;
+}
+
+.refund-request__panel {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+}
+
+/* An author display value would otherwise override the hidden attribute. */
+.refund-request__panel[hidden] {
+  display: none;
+}
+
+.refund-request__sent,
+.refund-request__error {
+  margin: 0;
+}
+
+/* Same surface as the notice: a border keeps the confirmation distinguishable. */
+.refund-request__sent {
+  border: 1px solid var(--line-strong);
+}
+
+.refund-request__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.refund-request--festival .refund-request__cancel,
+.refund-request--festival .refund-request__again {
+  border: 2px solid var(--f-ink);
+  color: var(--f-ink);
+}
+
+.refund-request--festival .refund-request__cancel:hover:not(:disabled),
+.refund-request--festival .refund-request__again:hover:not(:disabled) {
+  border-color: var(--f-ink);
+  background: var(--f-paper);
+  color: var(--f-ink);
+}
+
+/* The site-wide white focus ring disappears on the festival cream background. */
+.refund-request--festival .refund-request__toggle:focus-visible,
+.refund-request--festival .refund-request__submit:focus-visible,
+.refund-request--festival .refund-request__cancel:focus-visible,
+.refund-request--festival .refund-request__again:focus-visible {
+  outline: 3px solid var(--f-purple);
+  outline-offset: 3px;
+}
+
+@media (min-width: 621px) {
+  .event-status-notice {
+    padding: 26px 28px;
+  }
 }
 
 /* ==========================================================================

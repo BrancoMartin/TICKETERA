@@ -3,10 +3,11 @@ import { useRouter } from "next/router";
 import Layout from "@/components/Layout";
 import PurchaseForm from "@/components/PurchaseForm";
 import FestivalEventPage from "@/components/FestivalEventPage";
+import EventStatusNotice from "@/components/EventStatusNotice";
 import { CalendarIcon, ClockIcon, PinIcon } from "@/components/Icons";
 import { Loading, Message } from "@/components/States";
 import { getEvent, type EventDetail } from "@/services/api";
-import { closedSalesMessage } from "@/lib/eventStatus";
+import { canBuyTickets, closedSalesMessage } from "@/lib/eventStatus";
 import { eventPresentation } from "@/lib/eventPresentation";
 import { availabilityBadge, formatDate, formatMoney, formatTime } from "@/lib/format";
 
@@ -65,7 +66,7 @@ export default function EventPage() {
   }
 
   const badge = availabilityBadge(event);
-  const canBuy = event.sales_status === "on_sale" && !event.sold_out;
+  const canBuy = canBuyTickets(event);
   const venueLine = [event.venue.address, event.venue.city].filter(Boolean).join(", ");
   const lead = presentation.shortDescription ?? event.short_description;
 
@@ -84,6 +85,8 @@ export default function EventPage() {
 
       <div className="container event-layout">
         <div className="event-layout__main">
+          <EventStatusNotice event={event} />
+
           <div className="facts">
             <div className="fact">
               <span className="fact__icon" aria-hidden="true">

@@ -12,6 +12,9 @@ export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "/v1").replace(/\/$/
 
 export type SalesStatus = "draft" | "scheduled" | "on_sale" | "paused" | "closed" | "cancelled";
 
+/** Whether the show itself still happens on its date (independent from sales). */
+export type OccurrenceStatus = "scheduled" | "suspended" | "postponed";
+
 export interface Venue {
   name: string | null;
   address: string | null;
@@ -32,6 +35,9 @@ export interface EventSummary {
   sold_out: boolean;
   max_tickets_per_purchase: number | null;
   sales_status: SalesStatus;
+  occurrence_status: OccurrenceStatus;
+  /** True only while the event is suspended or postponed, not cancelled, and before the access cut-off. */
+  refund_requests_open: boolean;
   sale_starts_at: string | null;
   sale_ends_at: string | null;
   hero_image_url: string | null;
@@ -119,6 +125,39 @@ export interface ScannerResult {
   message: string;
 }
 
+export type RefundRequestStatus = "awaiting_confirmation" | "requested" | "refunded" | "not_eligible";
+
+export type RefundNotEligibleReason =
+  | "TICKETS_USED"
+  | "EVENT_NOT_ELIGIBLE"
+  | "PAYMENT_NOT_REFUNDABLE"
+  | "ACCESS_ENDED";
+
+/** Purchase behind a refund link. It never carries the buyer's name or email. */
+export interface RefundRequestData {
+  event: {
+    slug: string;
+    name: string;
+    event_date: string | null;
+    start_time: string | null;
+    timezone: string | null;
+  };
+  quantity: number;
+  amount: string;
+  currency: string;
+  status: RefundRequestStatus;
+  /** Only present when `status` is `not_eligible`. */
+  reason?: RefundNotEligibleReason | null;
+}
+
+/** Refund queue counts of an event (admin only). */
+export interface RefundSummary {
+  pending: number;
+  submitted: number;
+  completed: number;
+  failed: number;
+}
+
 export interface AdminEvent {
   id: string;
   slug: string;
@@ -139,9 +178,12 @@ export interface AdminEvent {
   currency: string;
   max_tickets_per_purchase: number | null;
   sales_status: SalesStatus;
+  occurrence_status: OccurrenceStatus;
   is_published: boolean;
   version: number;
   created_at: string | null;
+  /** Sent by `GET /admin/events/{slug}`; the list endpoint may omit it. */
+  refund_summary?: RefundSummary | null;
 }
 
 export interface AdminEventInput {
@@ -160,7 +202,7 @@ export interface AdminEventInput {
   hero_image_url?: string;
 }
 
-export type SalesAction = "open" | "pause" | "resume" | "close";
+export type SalesAction = "open" | "pause" | "resume" | "close" | "cancel";
 
 // --- Errors --------------------------------------------------------------------------
 
@@ -181,8 +223,38 @@ const ERROR_MESSAGES: Record<string, string> = {
   VERSION_CONFLICT: "El evento cambió mientras lo editabas. Recargá e intentá de nuevo.",
   SALES_STATUS_CONFLICT: "Esa acción no está permitida en el estado actual del evento.",
   CAPACITY_BELOW_COMMITTED: "La capacidad no puede ser menor a las entradas ya vendidas o reservadas.",
+  MISSING_REASON: "Escribí el motivo de la acción.",
+  INVALID_REASON: "El motivo es obligatorio y puede tener hasta 255 caracteres.",
+  REFUNDS_NOT_OPEN:
+    "Las devoluciones de este evento no están habilitadas en este momento. Recargá la página para ver el estado actualizado.",
+  REFUND_NOT_ELIGIBLE: "Esta compra no se puede devolver.",
+  REFUND_LINK_EXPIRED: "El enlace de devolución venció. Pedí uno nuevo desde la página del evento.",
   INTERNAL_ERROR: "Ocurrió un error inesperado. Probá de nuevo.",
 };
+
+const NOT_ON_SALE_MESSAGES: Record<string, string> = {
+  CANCELLED: "Este evento fue cancelado y ya no vende entradas.",
+  SUSPENDED: "El evento está suspendido: la venta de entradas está detenida.",
+  POSTPONED: "El evento se postergó: la venta de entradas está detenida por ahora.",
+};
+
+const REFUND_REASON_MESSAGES: Record<RefundNotEligibleReason, string> = {
+  TICKETS_USED: "Al menos una entrada de esta compra ya se usó para ingresar al evento, así que no se puede devolver.",
+  EVENT_NOT_ELIGIBLE:
+    "Las devoluciones a pedido solo están disponibles mientras el evento está suspendido o postergado. Si el evento se canceló, te devolvemos el dinero automáticamente.",
+  PAYMENT_NOT_REFUNDABLE:
+    "Esta compra no se puede devolver desde acá: puede que ya tenga una devolución o un reclamo en curso en Mercado Pago.",
+  ACCESS_ENDED: "El horario de ingreso al evento ya terminó, así que ya no se pueden pedir devoluciones.",
+};
+
+function ownMessage(messages: Record<string, string>, key: unknown): string | undefined {
+  return typeof key === "string" && Object.prototype.hasOwnProperty.call(messages, key) ? messages[key] : undefined;
+}
+
+/** Plain explanation of why a purchase cannot be refunded (`details.reason` / `reason`). */
+export function describeRefundReason(reason: unknown): string {
+  return ownMessage(REFUND_REASON_MESSAGES, reason) ?? ERROR_MESSAGES.REFUND_NOT_ELIGIBLE;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -203,6 +275,9 @@ function describeError(code: string, details?: Record<string, unknown>): string 
   if (code === "INVALID_EVENT_DATA" && typeof details?.field === "string") {
     return `El campo "${details.field}" es inválido.`;
   }
+  const notOnSale = code === "EVENT_NOT_ON_SALE" ? ownMessage(NOT_ON_SALE_MESSAGES, details?.reason) : undefined;
+  if (notOnSale) return notOnSale;
+  if (code === "REFUND_NOT_ELIGIBLE") return describeRefundReason(details?.reason);
   return ERROR_MESSAGES[code] ?? "Ocurrió un error. Probá de nuevo.";
 }
 
@@ -245,6 +320,25 @@ export async function getEvent(slug: string): Promise<EventDetail | null> {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+// --- Buyer refunds -------------------------------------------------------------------
+
+/**
+ * Asks for refund confirmation links. The answer is the same whether or not the email
+ * bought (no disclosure): each eligible purchase gets its own link by email.
+ */
+export function requestRefundLink(slug: string, email: string): Promise<{ status: "accepted" }> {
+  return request(`/events/${encodeURIComponent(slug)}/refund-requests`, jsonInit("POST", { email }));
+}
+
+export function getRefundRequest(token: string): Promise<RefundRequestData> {
+  return request<RefundRequestData>(`/refund-requests/${encodeURIComponent(token)}`, { cache: "no-store" });
+}
+
+/** 202 on the first confirmation, 200 with the current status when repeated. */
+export function confirmRefundRequest(token: string): Promise<{ status: RefundRequestStatus }> {
+  return request(`/refund-requests/${encodeURIComponent(token)}/confirm`, { method: "POST" });
 }
 
 // --- Purchase ------------------------------------------------------------------------
@@ -339,6 +433,11 @@ export function listAdminEvents(): Promise<{ items: AdminEvent[]; total: number 
   return request("/admin/events?limit=100");
 }
 
+/** Single event, including `refund_summary`. */
+export function getAdminEvent(slug: string): Promise<AdminEvent> {
+  return request(`/admin/events/${encodeURIComponent(slug)}`);
+}
+
 export function createAdminEvent(input: AdminEventInput, reason: string): Promise<AdminEvent> {
   return request("/admin/events", jsonInit("POST", { ...input, reason }));
 }
@@ -351,9 +450,25 @@ export function setEventPublished(event: AdminEvent, publish: boolean, reason: s
   );
 }
 
-export function changeSalesStatus(event: AdminEvent, action: SalesAction, reason: string): Promise<AdminEvent> {
+export function changeSalesStatus(
+  event: AdminEvent,
+  action: Exclude<SalesAction, "cancel">,
+  reason: string,
+): Promise<AdminEvent> {
   return request(
     `/admin/events/${encodeURIComponent(event.slug)}/sales`,
     jsonInit("POST", { action, reason }, { "If-Match": String(event.version) }),
+  );
+}
+
+/**
+ * Cancels the event for good. The backend queues a full refund for every buyer in the
+ * same transaction, so callers must have collected an explicit confirmation first.
+ */
+export function cancelEvent(event: AdminEvent, reason: string): Promise<AdminEvent> {
+  const action: SalesAction = "cancel";
+  return request(
+    `/admin/events/${encodeURIComponent(event.slug)}/sales`,
+    jsonInit("POST", { action, reason, confirm: true }, { "If-Match": String(event.version) }),
   );
 }

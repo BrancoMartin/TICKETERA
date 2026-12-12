@@ -13,6 +13,16 @@ const nextConfig = {
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
         ],
       },
+      {
+        // The refund link carries a single-use token in the path: never leak it as a
+        // referrer, never cache the page, never index it. Later entries override earlier ones.
+        source: "/devolucion/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      },
     ];
   },
   // Development proxy: the browser calls same-origin `/v1/*` and Next forwards it to

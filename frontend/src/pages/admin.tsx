@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import CancelEventPanel from "@/components/CancelEventPanel";
 import Layout from "@/components/Layout";
 import { Loading } from "@/components/States";
 import {
   ApiError,
   adminLogin,
   adminLogout,
+  cancelEvent,
   changeSalesStatus,
   createAdminEvent,
+  getAdminEvent,
   hasAdminSession,
   listAdminEvents,
   setEventPublished,
   type AdminEvent,
   type AdminEventInput,
+  type RefundSummary,
   type SalesAction,
 } from "@/services/api";
 import { SALES_LABEL, formatDate, formatMoney } from "@/lib/format";
@@ -23,12 +27,36 @@ type Session = "checking" | "anonymous" | "authenticated";
 // is only possible while sales are not active.
 const UNPUBLISHABLE = new Set(["draft", "closed", "cancelled"]);
 
-const SALES_BUTTONS: { action: SalesAction; label: string; from: string[] }[] = [
+const SALES_BUTTONS: { action: Exclude<SalesAction, "cancel">; label: string; from: string[] }[] = [
   { action: "open", label: "Abrir venta", from: ["draft", "scheduled"] },
   { action: "resume", label: "Reanudar venta", from: ["paused"] },
   { action: "pause", label: "Pausar venta", from: ["on_sale"] },
   { action: "close", label: "Cerrar venta", from: ["on_sale", "paused"] },
 ];
+
+const OCCURRENCE_LABEL: Record<string, string> = {
+  suspended: "Suspendido",
+  postponed: "Postergado",
+};
+
+const REFUND_SUMMARY_FIELDS: { key: keyof RefundSummary; label: string }[] = [
+  { key: "pending", label: "En cola" },
+  { key: "submitted", label: "Enviadas a Mercado Pago" },
+  { key: "completed", label: "Completadas" },
+  { key: "failed", label: "Fallidas" },
+];
+
+/** Only cancelled, suspended or postponed events can have refunds; the list may omit the summary. */
+function needsRefundSummary(event: AdminEvent): boolean {
+  return event.refund_summary === undefined && (event.sales_status === "cancelled" || event.occurrence_status !== "scheduled");
+}
+
+function visibleRefundSummary(event: AdminEvent): RefundSummary | null {
+  const summary = event.refund_summary;
+  if (!summary) return null;
+  const total = summary.pending + summary.submitted + summary.completed + summary.failed;
+  return total > 0 || event.sales_status === "cancelled" ? summary : null;
+}
 
 function slugify(value: string): string {
   return value
@@ -45,7 +73,14 @@ export default function AdminPage() {
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [busySlug, setBusySlug] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [cancelSlug, setCancelSlug] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string; focus?: boolean } | null>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+
+  // After an action that removes the focused control (cancelling), move focus to the result.
+  useEffect(() => {
+    if (notice?.focus) noticeRef.current?.focus();
+  }, [notice]);
 
   const handleError = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
@@ -60,6 +95,19 @@ export default function AdminPage() {
     try {
       const data = await listAdminEvents();
       setEvents(data.items);
+      // The detail endpoint carries refund_summary; fetch it only where refunds can exist.
+      const details = await Promise.all(
+        data.items.filter(needsRefundSummary).map((item) => getAdminEvent(item.slug).catch(() => null)),
+      );
+      const bySlug = new Map(details.filter((item): item is AdminEvent => item !== null).map((item) => [item.slug, item]));
+      if (bySlug.size > 0) {
+        setEvents((current) =>
+          current.map((item) => {
+            const detail = bySlug.get(item.slug);
+            return detail && detail.version >= item.version ? detail : item;
+          }),
+        );
+      }
     } catch (error) {
       handleError(error);
     } finally {
@@ -92,6 +140,34 @@ export default function AdminPage() {
     }
   };
 
+  /** Resolves to an error message for the panel, or null once the event is cancelled. */
+  const confirmCancel = async (event: AdminEvent, reason: string): Promise<string | null> => {
+    setBusySlug(event.slug);
+    setNotice(null);
+    try {
+      const cancelled = await cancelEvent(event, reason);
+      // The refunds are queued in the same transaction: read them back for the summary.
+      const updated = await getAdminEvent(event.slug).catch(() => cancelled);
+      setEvents((current) => current.map((item) => (item.slug === event.slug ? updated : item)));
+      setCancelSlug(null);
+      setNotice({
+        tone: "success",
+        text: `"${event.name}" quedó cancelado. Las devoluciones a cada comprador se procesan automáticamente.`,
+        focus: true,
+      });
+      return null;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setSession("anonymous");
+        return null;
+      }
+      if (error instanceof ApiError && error.code === "VERSION_CONFLICT") loadEvents();
+      return error instanceof Error ? error.message : "No se pudo cancelar el evento.";
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
   const togglePublished = (event: AdminEvent) => {
     const publish = !event.is_published;
     runAction(
@@ -101,7 +177,7 @@ export default function AdminPage() {
     );
   };
 
-  const changeSales = (event: AdminEvent, action: SalesAction, label: string) => {
+  const changeSales = (event: AdminEvent, action: Exclude<SalesAction, "cancel">, label: string) => {
     if (action === "close" && !window.confirm(`¿Cerrar definitivamente la venta de "${event.name}"?`)) return;
     runAction(event, () => changeSalesStatus(event, action, `${label} desde el panel`), `${label}: listo.`);
   };
@@ -140,7 +216,7 @@ export default function AdminPage() {
         </div>
 
         {notice && (
-          <div className={`alert alert--${notice.tone}`} role="status">
+          <div ref={noticeRef} className={`alert alert--${notice.tone}`} role="status" tabIndex={-1}>
             {notice.text}
           </div>
         )}
@@ -157,6 +233,10 @@ export default function AdminPage() {
                 {events.map((event) => {
                   const busy = busySlug === event.slug;
                   const canUnpublish = UNPUBLISHABLE.has(event.sales_status);
+                  const canCancel = event.sales_status !== "cancelled";
+                  const cancelPanelId = `cancel-event-${event.id}`;
+                  const cancelOpen = cancelSlug === event.slug && canCancel;
+                  const refundSummary = visibleRefundSummary(event);
                   return (
                     <li key={event.id} className="admin-item">
                       <div className="admin-item__head">
@@ -173,6 +253,9 @@ export default function AdminPage() {
                           <span className={`badge badge--${event.sales_status === "on_sale" ? "success" : "muted"}`}>
                             {SALES_LABEL[event.sales_status]}
                           </span>
+                          {OCCURRENCE_LABEL[event.occurrence_status] && (
+                            <span className="badge badge--warning">{OCCURRENCE_LABEL[event.occurrence_status]}</span>
+                          )}
                         </div>
                       </div>
 
@@ -181,6 +264,28 @@ export default function AdminPage() {
                         <span>Reservadas: <strong>{event.reserved_quantity}</strong></span>
                         <span>Disponibles: <strong>{event.available ?? "—"}</strong> / {event.capacity ?? "—"}</span>
                       </div>
+
+                      {refundSummary && (
+                        <div className="admin-item__refunds">
+                          <h4 className="admin-item__refunds-title">Devoluciones</h4>
+                          <dl className="admin-item__refund-list">
+                            {REFUND_SUMMARY_FIELDS.map(({ key, label }) => (
+                              <div
+                                key={key}
+                                className={`admin-item__refund${key === "failed" && refundSummary.failed > 0 ? " admin-item__refund--alert" : ""}`}
+                              >
+                                <dt className="admin-item__refund-label">{label}</dt>
+                                <dd className="admin-item__refund-value">{refundSummary[key]}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                          {refundSummary.failed > 0 && (
+                            <p className="admin-item__refunds-note">
+                              Cada devolución fallida abrió una revisión y se envió un aviso por email.
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       <div className="admin-item__actions">
                         {(!event.is_published || canUnpublish) && (
@@ -205,7 +310,32 @@ export default function AdminPage() {
                             Ver página ↗
                           </Link>
                         )}
+                        {canCancel && (
+                          <button
+                            id={`${cancelPanelId}-trigger`}
+                            type="button"
+                            className="btn btn--sm btn--danger admin-item__cancel"
+                            disabled={busy}
+                            aria-expanded={cancelOpen}
+                            aria-controls={cancelOpen ? cancelPanelId : undefined}
+                            onClick={() => setCancelSlug(cancelOpen ? null : event.slug)}
+                          >
+                            Cancelar evento
+                          </button>
+                        )}
                       </div>
+                      {cancelOpen && (
+                        <CancelEventPanel
+                          id={cancelPanelId}
+                          event={event}
+                          busy={busy}
+                          onConfirm={(reason) => confirmCancel(event, reason)}
+                          onClose={() => {
+                            setCancelSlug(null);
+                            document.getElementById(`${cancelPanelId}-trigger`)?.focus();
+                          }}
+                        />
+                      )}
                       {!event.is_published && (
                         <p className="muted small">Publicá el evento para que aparezca en el sitio y poder abrir la venta.</p>
                       )}

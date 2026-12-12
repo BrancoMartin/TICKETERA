@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { EventSummary } from "@/services/api";
 import { availabilityBadge, dateParts, formatMoney, formatTime, formatVenue } from "@/lib/format";
 import { eventPresentation } from "@/lib/eventPresentation";
+import { CANCELLED_REFUND_MESSAGE } from "@/lib/eventStatus";
 import { ArrowRightIcon, ClockIcon, PinIcon, PeaceIcon } from "@/components/Icons";
 
 export default function EventCard({ event }: { event: EventSummary }) {
@@ -38,6 +39,9 @@ export default function EventCard({ event }: { event: EventSummary }) {
       <div className="event-card__body">
         <h3 className="event-card__title">{presentation.name}</h3>
         {description && <p className="event-card__text">{description}</p>}
+        {event.sales_status === "cancelled" && (
+          <p className="event-card__notice">{CANCELLED_REFUND_MESSAGE}</p>
+        )}
         <ul className="meta-list">
           <li>
             <PinIcon className="meta-list__icon" />

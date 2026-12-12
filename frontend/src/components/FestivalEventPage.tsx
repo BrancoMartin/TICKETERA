@@ -1,6 +1,7 @@
 import PurchaseForm from "@/components/PurchaseForm";
+import EventStatusNotice from "@/components/EventStatusNotice";
 import { PeaceIcon } from "@/components/Icons";
-import { closedSalesMessage } from "@/lib/eventStatus";
+import { canBuyTickets, closedSalesMessage } from "@/lib/eventStatus";
 import { formatDate, formatMoney, formatTime, formatVenue } from "@/lib/format";
 import type { EventPresentation } from "@/lib/eventPresentation";
 import type { EventDetail } from "@/services/api";
@@ -18,7 +19,10 @@ export default function FestivalEventPage({
   event: EventDetail;
   presentation: EventPresentation;
 }) {
-  const canBuy = event.sales_status === "on_sale" && !event.sold_out;
+  const canBuy = canBuyTickets(event);
+  const cancelled = event.sales_status === "cancelled";
+  // A cancelled or suspended event must not invite people to buy.
+  const showBuyCta = !cancelled && event.occurrence_status !== "suspended";
   const venue = formatVenue(event.venue);
   const maxPerPurchase = event.max_tickets_per_purchase ?? null;
   const available = event.available;
@@ -63,13 +67,17 @@ export default function FestivalEventPage({
             </span>
           </h1>
           <p className="festival__tagline">{presentation.tagline}</p>
-          <div className="festival__cta">
-            <a href="#comprar" className="festival__button">
-              Comprar entrada
-            </a>
-          </div>
+          {showBuyCta && (
+            <div className="festival__cta">
+              <a href="#comprar" className="festival__button">
+                Comprar entrada
+              </a>
+            </div>
+          )}
           <div className="festival__wave" aria-hidden="true" />
         </section>
+
+        <EventStatusNotice event={event} variant="festival" />
 
         <section className="festival__facts" aria-label="Datos del evento">
           <article className="festival__stub">
@@ -108,25 +116,27 @@ export default function FestivalEventPage({
           </article>
         </section>
 
-        <section className="festival__buy" id="comprar">
-          <div className="festival__buy-panel">
-            <div className="festival__buy-head">
-              <p className="festival__buy-label">Entrada anticipada</p>
-              <p className="festival__buy-price">
-                {formatMoney(event.price, event.currency)}
-              </p>
-              <p className="festival__buy-note">
-                {available !== null ? `${available} disponibles` : "Cupo a confirmar"}
-                {maxPerPurchase !== null ? ` · máximo ${maxPerPurchase} por compra` : ""}
-              </p>
+        {!cancelled && (
+          <section className="festival__buy" id="comprar">
+            <div className="festival__buy-panel">
+              <div className="festival__buy-head">
+                <p className="festival__buy-label">Entrada anticipada</p>
+                <p className="festival__buy-price">
+                  {formatMoney(event.price, event.currency)}
+                </p>
+                <p className="festival__buy-note">
+                  {available !== null ? `${available} disponibles` : "Cupo a confirmar"}
+                  {maxPerPurchase !== null ? ` · máximo ${maxPerPurchase} por compra` : ""}
+                </p>
+              </div>
+              {canBuy ? (
+                <PurchaseForm event={event} />
+              ) : (
+                <div className="alert alert--info">{closedSalesMessage(event)}</div>
+              )}
             </div>
-            {canBuy ? (
-              <PurchaseForm event={event} />
-            ) : (
-              <div className="alert alert--info">{closedSalesMessage(event)}</div>
-            )}
-          </div>
-        </section>
+          </section>
+        )}
 
         {(event.description || event.terms_text) && (
           <section className="festival__notes" aria-label="Información del evento">
