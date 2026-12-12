@@ -58,7 +58,10 @@ Sin el, nadie recibe el email con sus entradas. Terminal 3, desde la raiz:
     las credenciales del .env (hoy son de PRODUCCION). Solo lee pagos, no cobra,
     pero conviene usar credenciales TEST-... para probar.
 
-Crear el evento Festival Wachín (idempotente; correr desde la raiz del repo):
+Crear o actualizar el evento Festival Wachín con los datos definitivos
+(27/02/2027, 100 personas, $8000, venta que se abre a mano desde el panel).
+Se puede correr de nuevo; si el evento ya tiene ventas no lo toca.
+Correr desde la raiz del repo:
 
     $env:PYTHONPATH = "backend"
     .venv\Scripts\python.exe backend\scripts\seed_festival_wachin.py
