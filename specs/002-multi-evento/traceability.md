@@ -126,7 +126,7 @@ Severidad: Crítica = impide vender con seguridad; Alta = riesgo de dinero, dato
 | H-002 | Alcance completo (incluye `docker-compose.yml`); criterio único de cierre. | B-02; `operations.md` §2.5; T002, T018 | Pendiente | B-02 |
 | H-003 | Especificado. | FR-013..FR-023; `data-model.md` §4.2–4.4 | Pendiente (T050) | B-04 aprobado (2026-11-06) |
 | H-004 | Especificado, con reproceso de notificaciones fallidas y orden definido. | FR-052, FR-057, FR-117; `data-model.md` §3.5, §4.9 | Pendiente (T051) | — |
-| H-005 | Especificado con normalización del importe. | FR-051; T036 | Pendiente | Verificación V-07 |
+| H-005 | Especificado con normalización del importe. | FR-051; T036 | Cubierto (2026-12-11) | V-07 verificada en la documentación oficial; falta la prueba en sandbox |
 | H-006 | Especificado. | FR-024..FR-027 | Pendiente | — |
 | H-007 | Especificado, no verificado en PostgreSQL. | FR-109; B-05; T004 | Pendiente | — |
 | H-008 | Especificado. | `contracts.md` §1.4.1; T032 | Pendiente | — |
@@ -135,7 +135,7 @@ Severidad: Crítica = impide vender con seguridad; Alta = riesgo de dinero, dato
 | H-011 | Especificado con lease. | FR-075, FR-120; `data-model.md` §3.6 | Pendiente (T059) | D-15 |
 | H-012 | Especificado. | FR-083, FR-105, NFR-012 | Pendiente | — |
 | H-013 | D-11 resuelta (credencial única); custodia/rotación pendiente de T006. | FR-104; `contracts.md` §1.5, §7; `data-model.md` §3.9 | Pendiente (B-06) | B-06 |
-| H-014 | D-06 resuelta (2026-11-26): solo la devolución confirmada por Mercado Pago cancela entradas y libera capacidad; contracargos manuales. Pendientes P-01, P-02, P-03, P-06. | FR-021, FR-111, FR-116, FR-131; `data-model.md` §3.3.2, §4.5 | Pendiente (T053, T058, T064, T110) | P-01, P-06 |
+| H-014 | D-06 resuelta (2026-11-26): solo la devolución confirmada por Mercado Pago cancela entradas y libera capacidad; contracargos manuales. P-01 resuelto y P-06 con comportamiento por defecto (2026-12-11); P-02 y P-03 abiertos. | FR-021, FR-111, FR-116, FR-131; `data-model.md` §3.3.2, §4.5 | Cubierto (T053, T058, T064, T110; 2026-12-11) | P-02, P-03 |
 | H-015 | Especificado. | FR-106, NFR-011; T010 | Pendiente | — |
 | H-016 | Especificado para todas las FKs. | FR-095; `data-model.md` §1 | Pendiente | — |
 | H-017 | Especificado. | FR-011, FR-012 | Pendiente | — |
@@ -149,7 +149,7 @@ Severidad: Crítica = impide vender con seguridad; Alta = riesgo de dinero, dato
 | H-025 | Requisitos operativos definidos; no verificados. | `operations.md`; T094 | Pendiente | D-19 |
 | H-026 | Especificado. | FR-105; T055 | Pendiente | — |
 | H-027 | Especificado. | `data-model.md` §3.3; T034 | Pendiente | — |
-| H-028 | D-16 resuelta (2026-11-26): sin vencimiento por tiempo mientras el evento esté vigente; vence pasada la fecha definitiva o con la entrada cancelada; sin revocación general. | FR-108; D-16; T044 | Pendiente | P-04 |
+| H-028 | D-16 resuelta (2026-11-26): sin vencimiento por tiempo mientras el evento esté vigente; vence pasada la fecha definitiva o con la entrada cancelada; sin revocación general. P-04 resuelto (2026-12-11): fin del día siguiente al evento. | FR-108; D-16; T044 | Cubierto (2026-12-11) | — |
 
 ### 4.6 Matriz G-1..G-17
 
@@ -387,4 +387,4 @@ Esta actualización aborda los hallazgos de la matriz §4.5 (H-001..H-028), §4.
 | D-18 | Solo medios de acreditación inmediata; lista concreta a verificar (V-02, V-03). | FR-118; T034. |
 | B-08 | Reserva de 15 minutos; una compra vencida nunca se aprueba normalmente ni emite; cobro tardío confirmado → revisión y devolución. | FR-115, EC-25, EC-33; `data-model.md` §4.4, §4.8; `contracts.md` §3.5; T008, T041, T048, T049. |
 
-**Pendientes derivados** (no decididos): P-01..P-07 en `decisions.md` §7.
+**Pendientes derivados**: P-01..P-07 en `decisions.md` §7; el 2026-12-11 se resolvieron P-01, P-04, P-05 y P-07, y P-06 conservó el comportamiento por defecto. Siguen abiertos P-02 y P-03.

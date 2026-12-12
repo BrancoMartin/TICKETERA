@@ -552,6 +552,8 @@ Las decisiones del propietario no pueden inventarse. Bloquear toda la documentac
 
 Ningún requisito asume un comportamiento del proveedor sin verificarlo. Estas verificaciones se ejecutan en T005 y su resultado se registra con fuente citada. Si contradicen el diseño, se corrige la documentación antes de implementar T036 y T039.
 
+**Estado (2026-12-11)**: V-01..V-07 verificadas contra la documentación oficial de Mercado Pago y aplicadas en el código (estados y `status_detail`, vigencia de la preferencia, exclusión de tipos de pago, búsqueda por `external_reference`, reintentos y firma de notificaciones, importe sin cargos financieros). Se agregó `binary_mode = true` (D-25). **Pendiente**: una compra de punta a punta en el sandbox de Mercado Pago.
+
 | ID | Pregunta | Afecta |
 |---|---|---|
 | V-01 | Lista vigente de valores de `status` y `status_detail` del pago, y campo que informa el importe devuelto (devolución parcial). | `data-model.md` §3.3.1, FR-113, FR-116 |
@@ -609,7 +611,7 @@ La auditoría detectó que la limpieza de reservas pasaba la compra a un estado 
 | D-17 | Límite por persona entre compras | Pendiente; sin identidad verificada |
 | D-18 | Medios de pago permitidos y vigencia de la preferencia | Pendiente |
 | D-19 | Retención de datos personales y backups | Pendiente |
-| D-20 | ¿El scanner entra en la primera entrega? | **Resuelta (2026-11-06)**: postergado; T060–T063 no se ejecutan en el MVP |
+| D-20 | ¿El scanner entra en la primera entrega? | **Resuelta (2026-11-06)**: postergado. **Modificada (2026-12-11)**: backend implementado (T060, T061, T063); pantalla pendiente (T062) |
 | D-21 | ¿Listado de compradores en el MVP? | **Resuelta (2026-11-06)**: sí, con email enmascarado y revelado auditado |
 | D-22 | ¿Nombres opcionales de acompañantes? | **Resuelta (2026-11-06)**: sí, datos opcionales sin valor de identidad |
 | D-23 | ¿Registro manual de ingresos en el MVP? | **Resuelta (2026-11-06)**: no; `used` es derivada |

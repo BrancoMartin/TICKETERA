@@ -109,7 +109,7 @@ SMTP/proveedor <── EmailOutbox
 | `ReviewService` | Acciones de revisión. | T048 |
 | `TicketIssuanceService` | Emisión idempotente. | T037 |
 | `EmailOutboxService` | Encolado, lease, reintentos, reenvío. | T038, T042 |
-| `ScannerService` (post-MVP, D-20) | Validación por evento. | T060, T061 |
+| `ScannerService` (backend implementado el 2026-12-11, D-20 modificada) | Validación por evento. | T060, T061 |
 | `AdminConfigService` | Configuración y correcciones auditadas. | T023, T024, T025, T064 |
 | `BuyerDirectoryService` | Listado paginado de compradores; email enmascarado y revelado auditado. | T100, T101 |
 
@@ -155,7 +155,7 @@ Las puertas están en `decisions.md` §5; las dependencias en `tasks.md`.
 | 1 | Fundaciones de datos y dominio (T010–T027). | G-PREP para T010; G-IMPL para el resto |
 | 2 | Compra, pago, emisión, recuperación (T030–T049). | G-IMPL |
 | 3 | Confiabilidad y pruebas concurrentes (T050–T059). | G-IMPL |
-| 4 | Scanner y corrección de entradas (T060–T064). T060–T063 **post-MVP** (D-20); T064 en el MVP. | G-IMPL |
+| 4 | Scanner y corrección de entradas (T060–T064). T060–T063 **post-MVP** (D-20); el 2026-12-11 se implementó el backend (T060, T061, T063) y la pantalla T062 queda para la etapa de frontend; T064 en el MVP. | G-IMPL |
 | 5 | Retirada: promociones fuera del MVP (no se ejecutan). | — |
 | 6 | Aislamiento multi-evento y panel (T080–T086), después de estabilizar US1, US2 y US5 (US3 es post-MVP, D-20). | G-IMPL |
 | 7 | Validación final y go/no-go (T090–T095). | G-IMPL; T095 en G-VENTA |
@@ -191,7 +191,7 @@ El scanner (SC-009, SC-010, SC-024) es post-MVP por D-20 y no integra estos crit
 - **Corrección de entradas** (`contracts.md` §3.7): decisión explícita de liberar capacidad por entrada.
 - **Administración**: panel del propietario con credencial única, distinta de la del scanner (D-11, resuelta): contraseña con hash Argon2id (o bcrypt ≥ 12) en el entorno, cookie de sesión `HttpOnly`/`Secure`/`SameSite=Strict`, renovación al autenticar y auditoría de cada cambio. La implementación queda sujeta al cierre de B-06 (T006).
 - **Límite por compra**: `max_tickets_per_purchase` validado en backend. No hay bonificadas (D-12 fuera del MVP). El límite por persona no existe (D-17).
-- **Token de acceso**: controles de FR-108. D-16 (resuelta): sin vencimiento por tiempo mientras el evento esté vigente; deja de permitir el acceso pasada la fecha definitiva (instante exacto pendiente P-04) o con la entrada cancelada. No existe revocación administrativa general.
+- **Token de acceso**: controles de FR-108. D-16 (resuelta): sin vencimiento por tiempo mientras el evento esté vigente; deja de permitir el acceso pasada la fecha definitiva (P-04 resuelto el 2026-12-11: fin del día siguiente a la fecha del evento, en su zona horaria) o con la entrada cancelada. No existe revocación administrativa general.
 
 ## Seguridad
 

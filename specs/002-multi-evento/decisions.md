@@ -1,7 +1,7 @@
 # Registro de decisiones y bloqueantes — Plataforma de Ticketing Multi-Evento
 
 **Estado**: registro vivo para revisión independiente. **No aprobado. No autoriza implementación.**
-**Fecha de corrección documental**: 2026-10-30 (actualización multi-evento; segunda ronda 2026-10-27; primera ronda 2026-10-25). **Tercera ronda: 2026-11-06** (decisiones del propietario D-20 a D-23, registradas por instrucción directa). **Revisión T009: 2026-11-08**. **Cuarta ronda: 2026-11-26** (D-06, D-16, D-17, D-18 y B-08 resueltas por el propietario, registradas por instrucción directa).
+**Fecha de corrección documental**: 2026-10-30 (actualización multi-evento; segunda ronda 2026-10-27; primera ronda 2026-10-25). **Tercera ronda: 2026-11-06** (decisiones del propietario D-20 a D-23, registradas por instrucción directa). **Revisión T009: 2026-11-08**. **Cuarta ronda: 2026-11-26** (D-06, D-16, D-17, D-18 y B-08 resueltas por el propietario, registradas por instrucción directa). **Quinta ronda: 2026-12-11** (P-01, P-04, P-05 y P-07 resueltos; D-20 modificada; D-25 a D-28 nuevas; registradas por instrucción directa del propietario).
 **Alcance**: centraliza las decisiones del propietario (D-01 a D-23), los bloqueantes de gobernanza y operación (B-01 a B-08) y los **criterios de bloqueo unificados** (§5). Es la **única fuente** de criterios de bloqueo: `plan.md`, `tasks.md`, `traceability.md`, `quickstart.md`, `operations.md` y `checklists/requirements.md` remiten a este documento.
 
 ## 1. Reglas de este registro
@@ -242,6 +242,7 @@
 | **Consecuencia documental** | US3 pasa a prioridad P3 (post-MVP). FR-069..FR-072, FR-121 y FR-123 se conservan como especificación del módulo futuro; los requisitos de emisión y vista del ticket (FR-062..FR-068) siguen en el MVP. El esquema conserva `qr_token`, `validation_enabled` y el estado `used` para no cerrar la arquitectura. |
 | **No implica** | No elimina la obligación de que ningún ticket se marque `used` sin validación atómica cuando el módulo exista; no habilita marcar ingresos a mano. |
 | **Evidencia** | Instrucción directa del propietario, 2026-11-06. |
+| **Modificación (2026-12-11)** | El propietario decide implementar ahora el **backend** del scanner (T060, T061, T063): `POST /v1/events/{event_slug}/tickets/{qr_token}/validate` con la credencial `SCANNER_SECRET`, consumo atómico de uso único y respuesta sin datos personales; la ruta sin evento responde `409 EVENT_CONTEXT_REQUIRED`. La **pantalla** de escaneo (T062) queda para la etapa de frontend. Mientras `SCANNER_SECRET` no esté configurado, toda validación responde `401`. |
 
 ### D-21 — Listado de compradores obligatorio en el MVP
 
@@ -271,6 +272,40 @@
 | **Decisión** | El MVP **no** incluye registro manual de ingresos ni check-in manual. La marcación de entradas usadas será exclusivamente automática cuando exista el módulo de validación (D-20). |
 | **Consecuencia documental** | El panel administrativo muestra `used` como métrica derivada, sin acción de marcado manual. FR-021 sigue existiendo solo como corrección administrativa auditada de tickets, no como check-in. |
 | **Evidencia** | Instrucción directa del propietario, 2026-11-06. |
+
+### D-25 — Solo pagos aprobados o rechazados (`binary_mode`)
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-12-11).** |
+| **Decisión** | La preferencia se crea con `binary_mode = true`: el pago queda aprobado o rechazado, sin estados intermedios de revisión del proveedor. |
+| **Consecuencia** | Complementa D-18 (solo acreditación inmediata). El dinero en cuenta de Mercado Pago (`account_money`) nunca se excluye, porque el proveedor no lo permite; `MP_ALLOWED_PAYMENT_TYPES` excluye el resto de los tipos no listados, incluido `crypto_transfer`. |
+| **Evidencia** | Instrucción directa del propietario, 2026-12-11. |
+
+### D-26 — Un evento suspendido no vende
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-12-11).** |
+| **Decisión** | Un evento `suspended` bloquea las compras nuevas automáticamente (`409 EVENT_NOT_ON_SALE`, `details.reason = SUSPENDED`), sin cambiar `sales_status`. Al volver a `scheduled`, la venta queda como estaba. Un evento `postponed` sin fecha tampoco vende (`details.reason = POSTPONED`) hasta que se cargue la nueva fecha. |
+| **Evidencia** | Instrucción directa del propietario, 2026-12-11. |
+
+### D-27 — Límites de compra por minuto
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-12-11).** |
+| **Decisión** | Inicio de compra: 60 por minuto por IP y 5 por minuto por email. Vista del ticket y estado del pago: 300 por minuto por IP (muchos teléfonos comparten la IP pública del lugar o de la red móvil). Administración: 60 por minuto. Scanner: 120 por minuto. Todos configurables (`RATE_LIMIT_*`, `operations.md` §2.2). |
+| **No implica** | Los contadores viven en cada proceso: con dos procesos de la API el límite efectivo puede duplicarse. No se agrega infraestructura compartida para esto. |
+| **Evidencia** | Instrucción directa del propietario, 2026-12-11. |
+
+### D-28 — Aviso al propietario por compras que requieren atención
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-12-11).** |
+| **Decisión** | Cada vez que una compra abre revisión, el sistema envía un email a `ALERT_EMAIL` (sin datos del comprador: solo referencia del pago, evento y motivo), además de mostrarla en el panel y en los logs. Un email por compra y por revisión abierta. Si `ALERT_EMAIL` no está configurado, quedan el panel y los logs. |
+| **Evidencia** | Instrucción directa del propietario, 2026-12-11. |
 
 ### D-24 — Varios eventos publicados a la vez
 
@@ -424,7 +459,7 @@ Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan na
 | D-17 Límite por persona | — | **Resuelta** (2026-11-26; sin límite acumulado) |
 | D-18 Medios de pago | Configuración productiva de T034 (sujeta a verificación V-02/V-03) | **Resuelta** (2026-11-26; solo acreditación inmediata) |
 | D-19 Retención | — | G-VENTA (decidida o aceptada) |
-| D-20 Scanner postergado | T060..T063 (post-MVP) | **Resuelta** (no bloquea el MVP) |
+| D-20 Scanner postergado | T062 (pantalla, etapa de frontend) | **Resuelta**; modificada 2026-12-11: backend implementado (T060, T061, T063) |
 | D-21 Listado de compradores | T100, T101 | **Resuelta** (obligatoria en el MVP) |
 | D-22 Acompañantes opcionales | T102 | **Resuelta** (obligatoria en el MVP) |
 | D-23 Sin registro manual de ingresos | — | **Resuelta** |
@@ -439,14 +474,14 @@ Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan na
 
 ## 7. Pendientes derivados de D-06, D-16, D-17, D-18 y B-08
 
-Estos puntos **no** están resueltos por las decisiones registradas el 2026-11-26 y no deben inventarse. Requieren decisión del propietario antes de implementar la parte afectada.
+Estos puntos **no** estaban resueltos por las decisiones registradas el 2026-11-26. El 2026-12-11 el propietario resolvió P-01, P-04, P-05 y P-07; P-06 conserva el comportamiento por defecto documentado. **P-02 y P-03 siguen abiertos** y no deben inventarse.
 
 | ID | Pendiente | Por qué | Tarea afectada |
 |---|---|---|---|
-| P-01 | Devolución parcial | D-06 solo define la devolución total. No se especifica qué ocurre con una devolución parcial, ni cómo afecta entradas y capacidad. | T058 |
+| P-01 | Devolución parcial | D-06 solo define la devolución total. No se especifica qué ocurre con una devolución parcial, ni cómo afecta entradas y capacidad. **Resuelto (2026-12-11)**: se registra el importe devuelto y se abre revisión (`PARTIAL_REFUND`); el administrador elige qué entrada cancelar (T064). No hay cancelación automática. | T058, T064 |
 | P-02 | Evento `cancelled` | D-06 cubre evento suspendido y postergado, pero no el estado `cancelled` (`sales_status='cancelled'`), que es distinto de ambos. | T033, T058 |
 | P-03 | Canal de solicitud del comprador | No existen cuentas de comprador en el MVP; no se definió por qué medio concreto el comprador presenta la solicitud de devolución. | T058 |
-| P-04 | Corte exacto del acceso | D-16 dice "pasada la fecha definitiva", sin especificar el instante exacto (fin del día, horario del evento, zona horaria). | T044 |
-| P-05 | Evento postergado sin fecha nueva | El estado `postponed` sin nueva fecha choca con `ck_events_published_requires_data`, que exige `event_date` no nulo para eventos publicados. Debe decidirse si se permite postergar sin fecha y cómo se representa. | T110, T111 |
-| P-06 | Devolución confirmada con entradas ya utilizadas | D-06 declara no elegibles las entradas utilizadas, pero no define qué ocurre si la devolución se confirma cuando parte de las entradas de la compra ya fue usada. | T058 |
-| P-07 | Lista concreta de medios de pago | D-18 fija la política (solo acreditación inmediata) pero la lista concreta depende de verificar V-02/V-03 contra la documentación oficial de Mercado Pago. | T034 |
+| P-04 | Corte exacto del acceso | D-16 dice "pasada la fecha definitiva", sin especificar el instante exacto (fin del día, horario del evento, zona horaria). **Resuelto (2026-12-11)**: el enlace y el QR funcionan hasta el **fin del día siguiente** a `event_date`, en la zona horaria del evento; la compra se corta en el mismo instante. Pasado ese momento, `410 TICKET_ACCESS_ENDED` (`details.reason = EVENT_ENDED`). | T044 |
+| P-05 | Evento postergado sin fecha nueva | El estado `postponed` sin nueva fecha choca con `ck_events_published_requires_data`, que exige `event_date` no nulo para eventos publicados. Debe decidirse si se permite postergar sin fecha y cómo se representa. **Resuelto (2026-12-11)**: se permite postergar sin fecha ("fecha a confirmar"). El evento sigue visible, las entradas siguen válidas y no vencen, y no se vende hasta cargar la nueva fecha; la fecha puede darse en el mismo paso. La migración `0003` relaja `ck_events_published_requires_data` para exigir `event_date` solo con `occurrence_status = 'scheduled'`. | T110, T111 |
+| P-06 | Devolución confirmada con entradas ya utilizadas | D-06 declara no elegibles las entradas utilizadas, pero no define qué ocurre si la devolución se confirma cuando parte de las entradas de la compra ya fue usada. **Comportamiento por defecto vigente (2026-12-11)**: las entradas `used` nunca se tocan; la devolución confirmada cancela solo las activas y libera solo su capacidad. | T058 |
+| P-07 | Lista concreta de medios de pago | D-18 fija la política (solo acreditación inmediata) pero la lista concreta depende de verificar V-02/V-03 contra la documentación oficial de Mercado Pago. **Resuelto (2026-12-11)**: V-02/V-03 verificadas en la documentación oficial; lista recomendada `credit_card,debit_card,prepaid_card` más dinero en cuenta (siempre aceptado por el proveedor) y `binary_mode` (D-25). Falta la prueba de punta a punta en sandbox. | T034 |

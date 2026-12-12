@@ -54,7 +54,7 @@ Los errores de validación de FastAPI se normalizan a `400 BAD_REQUEST` con el m
 | 409 | `EVENT_REQUIRED` | Falta `event_slug` y no hay exactamente un evento `on_sale` publicado (MVP). |
 | 409 | `EVENT_CONTEXT_REQUIRED` | Scanner sin contexto de evento. |
 | 409 | `VALIDATION_NOT_ENABLED` | El evento del scanner no tiene `validation_enabled = true`. |
-| 409 | `EVENT_NOT_ON_SALE` | Evento no en venta, pausado, cerrado o fuera de ventana (`details.reason` = `PAUSED`, `SALE_NOT_STARTED`, `SALE_ENDED` o `CLOSED`). |
+| 409 | `EVENT_NOT_ON_SALE` | Evento no en venta, pausado, cerrado o fuera de ventana (`details.reason` = `PAUSED`, `SALE_NOT_STARTED`, `SALE_ENDED`, `CLOSED`, `SUSPENDED` (evento suspendido, D-26) o `POSTPONED` (postergado sin fecha nueva, P-05)). Pasado el corte de acceso (P-04) también responde `SALE_ENDED`. |
 | 409 | `CAPACITY_EXCEEDED` | No hay disponibilidad suficiente. |
 | 409 | `SOLD_OUT` | Disponibilidad cero. |
 | 409 | `VERSION_CONFLICT` | Edición concurrente de configuración. |
@@ -66,6 +66,8 @@ Los errores de validación de FastAPI se normalizan a `400 BAD_REQUEST` con el m
 | 409 | `EMAIL_ALREADY_SENT` | Reenvío sobre un envío ya entregado sin `force: true`. |
 | 409 | `CAPACITY_BELOW_COMMITTED` | La capacidad nueva sería menor que `reserved_quantity + sold_quantity`. |
 | 409 | `EVENT_ALREADY_PUBLISHED` | Reservado, sin uso desde D-24 (2026-11-30): se admiten varios eventos publicados. |
+| 405 | `METHOD_NOT_ALLOWED` | Método HTTP no admitido por una ruta existente. |
+| 410 | `TICKET_ACCESS_ENDED` | Vista o QR de un ticket que ya no da acceso (§5.1): `details.reason` = `EVENT_ENDED` (pasó el fin del día siguiente al evento, P-04) o `REFUNDED` (cancelado por devolución confirmada). |
 | 422 | `MISSING_EVENT_DATA` | Faltan datos para publicar o abrir venta. |
 | 422 | `INVALID_EVENT_DATA` | Dato inválido en una actualización administrativa. |
 | 422 | `PAYMENT_VERIFICATION_FAILED` | Referencia, importe o moneda no coinciden con el snapshot al intentar emitir. |
@@ -113,20 +115,21 @@ Reglas: clave nueva al iniciar un intento explícito o cambiar el carrito; no se
 
 | Endpoint | Límite propuesto |
 |---|---|
-| `POST /v1/payments/start` | 10/min por IP + 5/min por email. |
-| `GET /v1/payments/{id}/status` | 30/min por IP. |
-| `POST /v1/events/{slug}/tickets/{qr_token}/validate` | 120/min por credencial. |
-| `POST /v1/tickets/{qr_token}/validate` sin `event_slug` | 120/min por credencial; responde `409 EVENT_CONTEXT_REQUIRED`. |
-| `/v1/admin/...` | 60/min por credencial. |
-| `GET /v1/tickets/{access_token}` y `/qr.png` | 60/min por IP. |
+| `POST /v1/payments/start` | 60/min por IP + 5/min por email (`RATE_LIMIT_PURCHASE_IP`, `RATE_LIMIT_PURCHASE_EMAIL`). |
+| `GET /v1/payments/{id}/status` | 300/min por IP (`RATE_LIMIT_PUBLIC_IP`). |
+| `POST /v1/events/{slug}/tickets/{qr_token}/validate` | 120/min por credencial (`RATE_LIMIT_SCANNER`). |
+| `POST /v1/tickets/{qr_token}/validate` sin `event_slug` | Sin límite propio: responde siempre `409 EVENT_CONTEXT_REQUIRED` sin leer la base. |
+| `/v1/admin/...` | 60/min por sesión (`RATE_LIMIT_ADMIN`). |
+| `GET /v1/tickets/{access_token}` y `/qr.png` | 300/min por IP (`RATE_LIMIT_PUBLIC_IP`). |
 
-Respuesta `429` con `RATE_LIMITED` y `Retry-After` (segundos). Los valores son propuestos y requieren validación del propietario. Requisito inmediato: compra y administración con límite efectivo antes de producción; el scanner es post-MVP (D-20) y sus límites se validan al implementarlo. Sin Redis ni API gateway obligatorios.
+Respuesta `429` con `RATE_LIMITED` y `Retry-After` (segundos). Valores aprobados por el propietario el 2026-12-11 (D-27) y configurables. La vista del ticket y el estado del pago usan 300/min porque muchos teléfonos comparten la IP pública del lugar o de la red móvil. Los contadores viven en cada proceso: con dos procesos de la API el límite efectivo puede duplicarse. La IP del cliente se toma de `X-Forwarded-For` solo cuando la conexión viene de un proxy de confianza (Caddy en la red privada). Sin Redis ni API gateway obligatorios.
 
 ### 1.7 Headers de seguridad y caché
 
 - Respuestas con PII o tokens: `Cache-Control: no-store`, `Pragma: no-cache`.
 - Vista de ticket y QR: `Referrer-Policy: no-referrer`.
 - `X-Content-Type-Options: nosniff`.
+- Toda respuesta lleva `X-Request-ID`, generado por el servidor; el mismo valor figura en los logs de esa solicitud para soporte.
 - No registrar `qr_token`, `access_token`, emails completos ni secretos en logs (incluidos logs de acceso; las rutas con `access_token` deben enmascararse).
 
 ### 1.8 Correspondencia API ↔ modelo
@@ -328,6 +331,7 @@ Lee el **estado local**. No consulta al proveedor ni aprueba nada.
 | `sent` con `force: true` | Se reencola, se audita, `resent_count += 1` |
 | Pago sin tickets | `409 PAYMENT_STATE_CONFLICT` |
 
+- El email se arma de nuevo con los datos actuales del evento y solo con las entradas que siguen válidas; si no queda ninguna, responde `409 PAYMENT_STATE_CONFLICT`.
 - No emite tickets ni crea filas nuevas de outbox (reutiliza la fila `(payment_id, template)`). Al reencolar reinicia `attempts`, el backoff y el último error (un `failed_permanent` vuelve a tener todos sus intentos) y registra `payment_events` con `reason = 'EMAIL_RESENT: <motivo>'`, `source = 'admin'` y actor.
 - Anotar (`annotate`) y registrar una devolución solicitada (`mark_refund_requested`) se persisten como filas de `payment_events` con actor y motivo.
 - El destinatario se toma del pago, no del request.
@@ -446,6 +450,7 @@ Vista pública. El `access_token` es la credencial.
     "event_date": "2026-12-12",
     "start_time": "20:00:00",
     "timezone": "America/Argentina/Buenos_Aires",
+    "occurrence_status": "scheduled",
     "venue": {"name": "Lugar de ejemplo", "address": null, "city": null}
   },
   "qr_code_url": "https://api.example.com/v1/tickets/3f2b8a10-5c4d-4e6f-9a7b-1c2d3e4f5a6b/qr.png",
@@ -462,10 +467,12 @@ Vista pública. El `access_token` es la credencial.
 - Un ticket de un evento que luego se despublicó sigue accesible por su `access_token` (el comprador ya tiene el enlace).
 - Controles del token: FR-108. Según D-16, el token no vence por tiempo mientras el evento esté vigente, sobrevive a una postergación hasta la nueva fecha y deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada. El instante exacto de corte es el pendiente P-04 (`decisions.md` §7).
 
+- **Corte de acceso (P-04, resuelto 2026-12-11)**: la vista y el QR funcionan hasta el fin del día siguiente a `event_date`, en la zona horaria del evento. Después responden `410 TICKET_ACCESS_ENDED` con `details.reason = EVENT_ENDED`. Un ticket cancelado por devolución confirmada responde `410` con `details.reason = REFUNDED`. Un evento postergado sin fecha (`event_date = null`) mantiene el acceso. `event.occurrence_status` permite mostrar que el evento está suspendido o postergado.
+
 ### 5.2 `GET /v1/tickets/{access_token}/qr.png`
 
 - `200 image/png` generado en el servidor; la imagen contiene solo el `qr_token`.
-- `404` si no existe. `no-store`, `no-referrer`. El token no se registra en logs.
+- `404` si no existe; `410 TICKET_ACCESS_ENDED` con las mismas reglas que §5.1. `no-store`, `no-referrer`. El token no se registra en logs.
 
 ### 5.3 `GET /v1/tickets/qr/{qr_token}.png` (no aplica en la base nueva)
 
@@ -476,7 +483,7 @@ Vista pública. El `access_token` es la credencial.
 
 ## 6. Scanner
 
-> **Alcance**: todo este apartado es **post-MVP** (D-20, FR-060). Nada de §6 lo exige la primera entrega; se conserva como contrato de referencia para cuando se implemente.
+> **Alcance**: el backend de §6 está **implementado** desde el 2026-12-11 (D-20 modificada). La pantalla de escaneo queda para la etapa de frontend. La credencial del scanner es `SCANNER_SECRET` (`Authorization: Bearer <secreto>`); sin ella configurada, toda validación responde `401`.
 
 ### 6.1 `POST /v1/events/{event_slug}/tickets/{qr_token}/validate`
 
@@ -516,9 +523,9 @@ Vista pública. El `access_token` es la credencial.
 - En `WRONG_EVENT` no se revelan datos del evento del ticket ni `ticket_ref`.
 - Sin nombre, apellido, email ni `access_token`.
 
-### 6.2 `POST /v1/tickets/{qr_token}/validate` (solo rechazo, post-MVP)
+### 6.2 `POST /v1/tickets/{qr_token}/validate` (solo rechazo)
 
-> **Alcance**: esta ruta es parte del módulo de scanner, **post-MVP** por D-20. En el MVP **no existe** y una ruta desconocida responde `404` (T086). El comportamiento de rechazo descrito aquí aplica cuando el módulo se implemente.
+> **Alcance**: implementada el 2026-12-11 junto con §6.1 (D-20 modificada).
 
 - La plataforma nueva **no valida** por esta ruta: no consulta tickets ni consume entradas. Toda validación usa `/v1/events/{event_slug}/tickets/{qr_token}/validate` (§6.1).
 - Sin `event_slug`, responde `409 EVENT_CONTEXT_REQUIRED`.
@@ -627,7 +634,7 @@ Paginado (`limit`, `offset`, `action`, `from`, `to`). Ítems con `id`, `actor_la
 }
 ```
 
-- `used_quantity` es `0` en el MVP: no hay registro de ingresos (D-23). El conteo de usadas se habilitará con el scanner (post-MVP).
+- `used_quantity` cuenta los tickets `used` del evento, marcados solo por el scanner (§6.1). No hay registro manual de ingresos (D-23).
 - Una violación concurrente de `ck_events_capacity_invariant` al ajustar capacidad se traduce a `409 CAPACITY_BELOW_COMMITTED`, igual que el rechazo preventivo.
 
 `consistent = false` si los contadores no coinciden con la conciliación de `data-model.md` §7; dispara alerta.
@@ -688,9 +695,10 @@ Marca manual del estado de realización (D-06, FR-131). Independiente de `sales_
 
 - Valores permitidos: `scheduled`, `suspended`, `postponed`; otro valor → `422 INVALID_EVENT_DATA`.
 - Requiere `If-Match` y `reason`; audita con `event.occurrence`.
-- `200` con `{"occurrence_status": "...", "changed": true|false}`; repetir el mismo valor responde `200` con `changed: false`.
+- `200` con la vista administrativa completa del evento (§7.1) más `changed: true|false`; repetir el mismo valor sin otros campos responde `200` con `changed: false`.
+- Al postergar (`postponed`) se puede enviar `event_date` y `start_time` en el mismo paso. Sin `event_date`, el evento queda "fecha a confirmar" (P-05): sigue visible, sus entradas siguen válidas y no vende hasta que se cargue la fecha. `event_date` y `start_time` solo se aceptan con `postponed` (otro estado → `422 INVALID_EVENT_DATA` con `details.reason = ONLY_WHEN_POSTPONED`); una fecha pasada → `PAST_DATE`.
+- Volver a `scheduled` exige que el evento publicado tenga fecha (`422 MISSING_EVENT_DATA`). Un evento `suspended` no vende (D-26); al volver a `scheduled`, la venta queda como estaba.
 - No cancela tickets, no inicia devoluciones ni libera capacidad. Habilita la solicitud de devolución de `mark_refund_requested` (§3.5) cuando corresponde.
-- Postergar sin fecha nueva queda como pendiente P-05 (`decisions.md` §7); el endpoint no inventa una fecha ni relaja la obligación de fecha para publicar.
 
 ---
 
@@ -703,7 +711,7 @@ La plataforma se implementa sobre una base nueva, sin clientes ni enlaces previo
 | `POST /v1/payments/start` | `event_slug`, importes string | `event_slug` puede omitirse solo si hay exactamente un evento `on_sale`. |
 | `GET /v1/tickets/{access_token}` | Email enmascarado, QR por `access_token` | Único contrato de la plataforma nueva. |
 | `GET /v1/tickets/qr/{qr_token}.png` | No implementado | `404`; el original conserva la suya. |
-| `POST /v1/tickets/{qr_token}/validate` | No implementado en el MVP | `404` en el MVP (T086); el módulo post-MVP devuelve `409 EVENT_CONTEXT_REQUIRED` (D-20). |
+| `POST /v1/tickets/{qr_token}/validate` | Solo rechazo | Responde `409 EVENT_CONTEXT_REQUIRED` (§6.2) sin leer ni consumir tickets. |
 | `GET /` | Evento publicado o estado vacío | `/events/{slug}` es la ruta estable. |
 | Errores | `{error, code, details?}` | — |
 
@@ -756,6 +764,6 @@ POST /v1/events/evento-b/tickets/{qr_token}/validate
 3. ¿El mapeo de estados públicos de §3.2 es suficiente para la pantalla de retorno?
 4. ¿Se acepta `ticket_ref` de 10 caracteres hexadecimales como referencia de soporte en puerta? (Resuelto en las rondas posteriores de 2026-11-06 y 2026-11-08: es solo de soporte, no identifica ni autoriza; la validación usa `qr_token`.)
 5. ¿Se requiere `Idempotency-Key` también para administración? **Decidido**: no. Las acciones administrativas son idempotentes por estado (repetir devuelve `200` con `changed: false`), salvo lo indicado en §7.2–§7.4.
-6. ¿Los límites de tasa propuestos son adecuados?
+6. ¿Los límites de tasa propuestos son adecuados? **Decidido** (2026-12-11, D-27): ver §1.6.
 7. ¿La reconciliación tendrá también un camino para el comprador o solo administrativo?
 8. Decisiones del propietario resueltas el 2026-11-26 y reflejadas: D-06 (§3.5, §3.7, §7.4, §7.11), B-08 (§3.5), D-16 (§5.1), D-18 (§3.1). Sus pendientes derivados (P-01..P-07) están en `decisions.md` §7. D-10, D-11 y D-13 están resueltas (base nueva sin importación; proyecto original intacto; credencial administrativa única en §1.5 y §7).

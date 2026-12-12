@@ -59,7 +59,7 @@ No se habilita la venta del evento inicial hasta que se cumplan, como mínimo:
 4. No se emiten tickets sin pago aprobado y conciliado; los pagos varados en cualquier estado tienen un camino de reconciliación autenticado, auditable e idempotente (FR-101, FR-119).
 5. El esquema se crea desde cero con migraciones en PostgreSQL aislado, con una sola cabeza de Alembic y sin importar datos del proyecto original (FR-094..FR-100, FR-109).
 6. B-02 está cerrado según su criterio único de cierre (`decisions.md` B-02): credenciales rotadas, árbol sin credenciales reales y decisión registrada sobre la historia de Git (SC-017).
-7. La vista del ticket no expone `qr_token` ni email completo (FR-064..FR-068). La validación en puerta (scanner) queda **post-MVP** por D-20 y no es condición de esta etapa.
+7. La vista del ticket no expone `qr_token` ni email completo (FR-064..FR-068). La validación en puerta (scanner) quedó **post-MVP** por D-20; desde el 2026-12-11 su backend está implementado (D-20 modificada) y la pantalla de escaneo queda para la etapa de frontend.
 8. Un cobro aprobado después de liberada la reserva se detecta siempre, no emite automáticamente y queda en revisión auditada (FR-115). Por B-08 (resuelta 2026-11-26) nunca se emiten entradas ni se ocupa capacidad para una compra vencida; el administrador gestiona la devolución.
 9. Los estados del proveedor tienen un tratamiento definido y ninguno emite tickets fuera de §3.3.2 de `data-model.md` (FR-113, FR-116).
 10. La vigencia de la preferencia está alineada con la reserva y los medios de pago productivos están configurados según D-18 (FR-118).
@@ -166,7 +166,7 @@ Estas condiciones son anteriores a la venta y no se posponen, con la única exce
 
 ### US3 — Validar entradas en la puerta (Prioridad: P3, post-MVP)
 
-**Estado (D-20, 2026-11-06):** postergada y **no bloqueante para el MVP**. La entrega inicial no incluye scanner operativo. Se conserva especificada para no cerrar la arquitectura: el esquema mantiene `qr_token`, `validation_enabled` y el estado `used`, y el escaneo, cuando exista, marcará las entradas como utilizadas de forma automática.
+**Estado (D-20 modificada, 2026-12-11):** el backend de validación está implementado (T060, T061, T063); la pantalla de escaneo (T062) queda para la etapa de frontend. **Estado original (D-20, 2026-11-06):** postergada y **no bloqueante para el MVP**. La entrega inicial no incluye scanner operativo. Se conserva especificada para no cerrar la arquitectura: el esquema mantiene `qr_token`, `validation_enabled` y el estado `used`, y el escaneo, cuando exista, marcará las entradas como utilizadas de forma automática.
 
 **Por qué P3:** una entrada duplicada o de otro evento es un fallo operativo y de seguridad, pero el MVP puede entregarse sin validación en puerta.
 
@@ -335,7 +335,7 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 - **FR-057**: La transición de estado del pago DEBE ser condicional y verificable (sobre `reservation_status = 'held'` para aprobar y sobre el estado de origen para el resto). La emisión de tickets, el cambio de estado del pago, la actualización de capacidad, el encolado del email y la marca `processed` de la notificación DEBEN ocurrir en una sola transacción. Si la transición condicional no se aplica, el sistema NO DEBE emitir tickets ni encolar un email duplicado.
 - **FR-058**: El sistema DEBE prevenir la emisión duplicada de entradas mediante restricciones de unicidad y actualizaciones condicionales.
 - **FR-059**: El sistema DEBE proteger los secretos de Mercado Pago, del scanner y del administrador; NO DEBE incluirlos en el repositorio, en logs ni en respuestas.
-- **FR-060**: El sistema DEBE aplicar límites de tasa razonables a inicio de compra, vista de ticket y administración, y DEBE responder `429` con `Retry-After` al excederlos. Para la fase inmediata, el requisito mínimo es proteger inicio de compra y administración; la validación de scanner es post-MVP (D-20) y sus límites se aplican cuando ese módulo exista. Los límites más finos por identidad o por evento pueden evolucionar después, sin introducir infraestructura no justificada.
+- **FR-060**: El sistema DEBE aplicar límites de tasa razonables a inicio de compra, vista de ticket y administración, y DEBE responder `429` con `Retry-After` al excederlos. Límites aprobados por el propietario el 2026-12-11 (D-27) y configurables: inicio de compra 60/min por IP y 5/min por email, vista de ticket y estado de pago 300/min por IP, administración 60/min, scanner 120/min (`contracts.md` §1.6). Los límites más finos por identidad o por evento pueden evolucionar después, sin introducir infraestructura no justificada.
 - **FR-061**: El sistema DEBE registrar eventos de seguridad relevantes (firma inválida, intento de admin no autorizado, escaneo de evento incorrecto) sin datos personales innecesarios.
 
 ### 6.6 Entradas, QR y acceso
@@ -398,7 +398,7 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 - **FR-105**: Los logs, mensajes de error y detalles de excepciones NO DEBEN contener secretos, tokens, emails completos, nombres completos ni cuerpos de solicitud con datos personales. La observabilidad DEBE usar identificadores opacos (por ejemplo `payment_id`, `event_id`, `request_id`).
 - **FR-106**: Las garantías críticas de concurrencia, idempotencia, migraciones, restricciones e integridad referencial DEBEN probarse contra PostgreSQL real, aislado y descartable. SQLite solo puede usarse para pruebas unitarias que no dependan de la semántica de PostgreSQL.
 - **FR-107**: El límite DEBE aplicarse **solo por compra**, con `max_tickets_per_purchase` (valor inicial 5). **No** existe límite acumulado por comprador, ni por correo, ni entre compras distintas, ni verificación de identidad (D-17). El sistema NO DEBE simular un límite por persona usando el email como identidad verificada.
-- **FR-108**: Los controles del token de acceso que DEBEN existir son: token opaco, sin `qr_token` en la respuesta, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` y rate limiting. La revocación administrativa **no existe** en esta especificación. Según D-16, el token **no vence por tiempo** mientras el evento esté vigente, sobrevive a una postergación hasta la nueva fecha y deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada. El instante exacto de corte es el pendiente P-04 (`decisions.md` §7).
+- **FR-108**: Los controles del token de acceso que DEBEN existir son: token opaco, sin `qr_token` en la respuesta, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` y rate limiting. La revocación administrativa **no existe** en esta especificación. Según D-16, el token **no vence por tiempo** mientras el evento esté vigente, sobrevive a una postergación hasta la nueva fecha y deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada. El corte es el fin del día siguiente a la fecha del evento, en su zona horaria (P-04, resuelto 2026-12-11); después la vista y el QR responden `410 TICKET_ACCESS_ENDED`.
 - **FR-109**: La definición de `payments.status` DEBE ser consistente entre el modelo SQLAlchemy, el esquema PostgreSQL y las migraciones. La verificación DEBE incluir el tipo real, las restricciones, las cabezas de Alembic, el upgrade/downgrade en base aislada y los datos históricos; no se DEBE asumir un resultado sin evidencia.
 - **FR-110**: El sistema DEBE permitir un reenvío de email controlado y auditado para compras cuyo envío falló de forma permanente, sin duplicar entradas ni correos ya entregados. La única excepción es el reenvío **forzado** por el propietario desde el panel (`force: true`), que exige motivo, queda auditado y no crea entradas.
 - **FR-111**: La política comercial de reembolso, contracargo, liberación de capacidad y cancelación de tickets está aprobada en D-06 y DEBE implementarse según FR-021: solo una devolución **confirmada** por el proveedor cancela entradas `active` y libera capacidad; ningún otro cambio del proveedor lo hace automáticamente. Los puntos no definidos (devolución parcial, evento `cancelled`, canal de solicitud, entradas usadas) siguen en `decisions.md` §7 y no se inventan.
@@ -416,7 +416,7 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 - **FR-120**: El envío de emails DEBE usar un lease (`locked_until`): un registro en `sending` cuyo lease venció vuelve a ser elegible para envío. Un registro trabado NO DEBE bloquear el reenvío administrativo indefinidamente.
 - **FR-121**: La validación en puerta DEBE depender de `events.validation_enabled`, independiente del estado de venta. La ruta con `event_slug` valida solo si el evento tiene la validación habilitada. Sin contexto de evento, el scanner DEBE responder `409 EVENT_CONTEXT_REQUIRED` sin validar ni consultar tickets (solo rechazo).
 - **FR-122**: Un evento con `is_published = false` NO DEBE ser accesible por ninguna API pública (listado, detalle, compra): DEBE responder `404`. Solo la API administrativa lo expone.
-- **FR-123**: La plataforma nueva NO DEBE implementar la funcionalidad legacy. La ruta heredada de validación es **post-MVP** (D-20): en el MVP no existe y responde `404`, y cuando el módulo se implemente responderá `409 EVENT_CONTEXT_REQUIRED` para impedir validaciones sin evento. `GET /v1/tickets/qr/{qr_token}.png` responde `404`. El proyecto original conserva sus propias rutas y enlaces (D-13); la base nueva no tiene tickets ni enlaces legacy.
+- **FR-123**: La plataforma nueva NO DEBE implementar la funcionalidad legacy. La ruta heredada de validación responde `409 EVENT_CONTEXT_REQUIRED` para impedir validaciones sin evento (implementada el 2026-12-11 con el backend del scanner, D-20 modificada). `GET /v1/tickets/qr/{qr_token}.png` responde `404`. El proyecto original conserva sus propias rutas y enlaces (D-13); la base nueva no tiene tickets ni enlaces legacy.
 - **FR-124**: La aplicación DEBE definir los perfiles `APP_ENV` = `local`, `test`, `staging`, `production`. En `staging` y `production` NO DEBE arrancar si falta una credencial obligatoria o si una credencial tiene un valor vacío o de ejemplo; NO DEBE usar SQLite; NO DEBE crear el esquema con `create_all`.
 - **FR-125**: Mercado Pago sandbox DEBE usarse solo en los perfiles `local`, `test` y `staging`. El perfil `production` DEBE usar credenciales productivas y su verificación post-despliegue NO DEBE apuntar a sandbox.
 - **FR-126**: El contenido del email DEBE construirse desde los datos del evento de la compra (no constantes globales) y DEBE omitir con gracia los campos opcionales vacíos (dirección, ciudad, textos).
@@ -426,8 +426,8 @@ El mecanismo de autenticación administrativa está resuelto (D-11, 2026-11-06):
 - **FR-127**: El panel administrativo DEBE exponer un listado paginado de compradores del evento con, como mínimo: nombre y apellido del comprador, email enmascarado, fecha de la compra, cantidad de entradas, estado del pago y estado de las entradas. El listado es de solo lectura y requiere sesión administrativa (D-21).
 - **FR-128**: El listado de compradores NO DEBE exponer tokens, secretos ni datos de pago sensibles. El email completo solo puede obtenerse mediante una acción administrativa explícita, con motivo registrado y auditada (D-21), consistente con FR-105; la conservación de ese registro sigue la política de retención de D-19.
 - **FR-129**: Cada entrada PUEDE llevar un nombre de acompañante **opcional**, capturado al iniciar la compra, almacenado como snapshot y devuelto en la vista de la entrada. El dato NO DEBE usarse para validar identidad, NO habilita transferencia ni reventa y NO altera el límite de 5 entradas por compra (D-22).
-- **FR-130**: El MVP NO DEBE incluir registro manual de ingresos ni check-in manual. La métrica de entradas usadas se actualiza únicamente por validación automática cuando el módulo de D-20 exista (D-23).
-- **FR-131**: El administrador DEBE poder marcar manualmente el estado de realización del evento (`scheduled`, `suspended`, `postponed`), independiente de `sales_status`, con auditoría. Un evento suspendido o postergado habilita la solicitud de devolución según FR-021; el sistema NO DEBE iniciar devoluciones masivas ni automáticas. Postergar sin fecha nueva choca con la obligación de fecha para publicar y queda como pendiente P-05 (`decisions.md` §7); no se inventa una regla.
+- **FR-130**: El MVP NO DEBE incluir registro manual de ingresos ni check-in manual. La métrica de entradas usadas se actualiza únicamente por la validación automática del scanner (D-20 modificada, D-23).
+- **FR-131**: El administrador DEBE poder marcar manualmente el estado de realización del evento (`scheduled`, `suspended`, `postponed`), independiente de `sales_status`, con auditoría. Un evento suspendido o postergado habilita la solicitud de devolución según FR-021; el sistema NO DEBE iniciar devoluciones masivas ni automáticas. Se puede postergar sin fecha nueva ("fecha a confirmar", P-05 resuelto 2026-12-11): el evento sigue visible, las entradas siguen válidas y no vencen, y no se vende hasta cargar la fecha. Un evento suspendido no vende (D-26).
 
 ---
 
@@ -506,7 +506,7 @@ El detalle técnico, campos, relaciones, restricciones e índices está en `data
 - El MVP opera un solo evento activo; el marketplace y la administración multi-organizador quedan fuera de esta etapa.
 - La contabilidad de capacidad está aprobada (B-04, 2026-11-06): disponibilidad = `capacity - reserved_quantity - sold_quantity`; aprobar convierte la reserva en venta y nunca libera capacidad.
 - El límite por compra se aplica por transacción. No existe una identidad de comprador estable que permita aplicar y verificar un límite por persona entre compras distintas; esa limitación se documenta y no se simula con el email.
-- El `access_token` no vence por tiempo mientras el evento esté vigente; deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada (D-16, resuelta 2026-11-26). El instante exacto de corte es el pendiente P-04. No existe revocación administrativa general.
+- El `access_token` no vence por tiempo mientras el evento esté vigente; deja de permitir el acceso pasada la fecha definitiva o si la entrada fue cancelada por devolución confirmada (D-16, resuelta 2026-11-26). El corte es el fin del día siguiente a la fecha del evento, en su zona horaria (P-04, resuelto 2026-12-11). No existe revocación administrativa general.
 - Un cobro aprobado después de liberada la reserva nunca emite entradas ni ocupa capacidad (FR-115, B-08 resuelta 2026-11-26); el administrador gestiona la devolución.
 - Los nombres de estados, campos y comportamientos del proveedor citados en esta especificación deben confirmarse en la documentación oficial vigente de Mercado Pago (`research.md` R19). Ningún requisito asume un comportamiento del proveedor sin esa verificación.
 
@@ -515,7 +515,7 @@ El detalle técnico, campos, relaciones, restricciones e índices está en `data
 ## 11. Dependencias
 
 - Enmienda constitucional B-01 **aplicada en esta copia** (constitución v1.1.0); no requiere una nueva aprobación para el alcance multi-evento.
-- Decisiones del propietario pendientes: D-01..D-04, D-07..D-09, D-14, D-15 y D-19, según las puertas de `decisions.md` §5, más los pendientes derivados P-01..P-07 (`decisions.md` §7). B-01, B-04, B-08, D-06, D-10, D-11, D-13, D-16..D-18 y D-20..D-23 están resueltas; D-05 y D-12 quedaron fuera del MVP.
+- Decisiones del propietario pendientes: D-01..D-04, D-07..D-09, D-14, D-15 y D-19, según las puertas de `decisions.md` §5, más los pendientes derivados P-02 y P-03 (`decisions.md` §7; P-01, P-04, P-05 y P-07 se resolvieron el 2026-12-11). B-01, B-04, B-08, D-06, D-10, D-11, D-13, D-16..D-18 y D-20..D-23 están resueltas; D-05 y D-12 quedaron fuera del MVP.
 - Verificación de la documentación oficial de Mercado Pago (`research.md` R19).
 - Credenciales de Mercado Pago sandbox y producción rotadas y fuera del repositorio.
 - Servicio SMTP o proveedor de email configurado.
@@ -566,14 +566,14 @@ El registro completo, con responsable, opciones, recomendación técnica, consec
 | D-17 | Límite por persona entre compras. | **Resuelta (2026-11-26)**: solo límite de 5 por compra; sin límite acumulado por comprador ni por correo. |
 | D-18 | Medios de pago permitidos y vigencia de la preferencia. | **Resuelta (2026-11-26)**: solo medios de acreditación inmediata; la lista concreta se verifica en V-02/V-03 (P-07). |
 | D-19 | Retención de datos personales y backups. | G-VENTA (decidida o aceptada) |
-| D-20 | Scanner QR postergado. | **Resuelta**: post-MVP, no bloqueante |
+| D-20 | Scanner QR postergado. | **Resuelta**: post-MVP, no bloqueante. **Modificada (2026-12-11)**: backend implementado; pantalla pendiente |
 | D-21 | Listado de compradores. | **Resuelta**: obligatorio en el MVP |
 | D-22 | Nombres de acompañantes. | **Resuelta**: opcionales, por entrada |
 | D-23 | Registro manual de ingresos. | **Resuelta**: fuera del MVP |
 
 **Las decisiones abiertas no pueden ser resueltas por un agente; las resueltas se registran con evidencia.**
 
-**Pendientes derivados**: D-06, D-16, D-17, D-18 y B-08 están resueltas, pero dejan puntos no definidos (P-01..P-07) que se listan en `decisions.md` §7 y no se inventan en esta especificación.
+**Pendientes derivados**: D-06, D-16, D-17, D-18 y B-08 están resueltas, pero dejaron puntos no definidos (P-01..P-07) que se listan en `decisions.md` §7. El 2026-12-11 se resolvieron P-01, P-04, P-05 y P-07, y P-06 conservó el comportamiento por defecto; **P-02 y P-03 siguen abiertos** y no se inventan en esta especificación.
 
 ---
 

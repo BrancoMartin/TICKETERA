@@ -168,7 +168,7 @@ Usa un evento sintético de prueba. El evento inicial solo existe cuando el prop
 4. Con `available = 0`, vencer una reserva: la venta continúa sin acción administrativa.
 5. Webhook con importe alterado: sin tickets; `review_required`, `AMOUNT_MISMATCH`.
 
-### 4.5 Scanner (post-MVP, D-20) y multi-evento (US6)
+### 4.5 Scanner (backend implementado el 2026-12-11, D-20 modificada; pantalla pendiente) y multi-evento (US6)
 
 1. Evento A con `validation_enabled = true` y venta `closed`: entrada de A válida (SC-024).
 2. Entrada de A con contexto de B: `WRONG_EVENT`, sigue `active`.

@@ -78,13 +78,13 @@ No existe tabla de promociones: el MVP no implementa promociones, códigos ni bo
 - `ck_events_sales_status_valid`.
 - `ck_events_occurrence_status_valid`: `occurrence_status IN ('scheduled','suspended','postponed')`.
 - `ck_events_sale_window`: `sale_starts_at IS NULL OR sale_ends_at IS NULL OR sale_starts_at < sale_ends_at`.
-- `ck_events_published_requires_data`: si `is_published = true` entonces `name`, `slug`, `venue_name` no vacíos, `event_date`, `start_time`, `capacity` y `price` no nulos y `price > 0`.
+- `ck_events_published_requires_data`: si `is_published = true` entonces `name`, `slug`, `venue_name` no vacíos, `start_time`, `capacity` y `price` no nulos y `price > 0`; `event_date` no nulo salvo que `occurrence_status <> 'scheduled'` (migración `0003`, P-05: un evento postergado puede quedar "fecha a confirmar").
 - `ck_events_on_sale_requires_published`: si `sales_status IN ('scheduled','on_sale','paused')` entonces `is_published = true`.
 - ~~`ux_events_single_published`~~: eliminado por la migración `0002` (**D-24, 2026-11-30**). Pueden coexistir varios eventos publicados; "evento activo" equivale a `is_published = true` y `sales_status = 'on_sale'`.
 
 Los eventos con `is_published = false` pueden tener `event_date`, `start_time` y `capacity` nulos; solo son accesibles por la API administrativa.
 
-**Estado de realización (D-06)**: el administrador marca manualmente `occurrence_status = 'suspended'` o `'postponed'`; volver a `'scheduled'` requiere corrección auditada en `event_audit_log`. Un evento `suspended` habilita solicitudes de devolución (solo entradas no utilizadas, solo a quienes reclaman); un evento `postponed` conserva la validez de las entradas hasta la nueva fecha y también admite solicitudes de devolución. El sistema **no** inicia devoluciones masivas ni automáticas. Los efectos sobre tickets y capacidad se aplican **solo** cuando Mercado Pago confirma la devolución (§4.5). **Pendiente P-05** (`decisions.md` §7): `ck_events_published_requires_data` exige `event_date` no nulo para un evento publicado, por lo que postergar sin fecha nueva no está representado; no se inventa una regla.
+**Estado de realización (D-06)**: el administrador marca manualmente `occurrence_status = 'suspended'` o `'postponed'`; volver a `'scheduled'` requiere corrección auditada en `event_audit_log`. Un evento `suspended` habilita solicitudes de devolución (solo entradas no utilizadas, solo a quienes reclaman); un evento `postponed` conserva la validez de las entradas hasta la nueva fecha y también admite solicitudes de devolución. El sistema **no** inicia devoluciones masivas ni automáticas. Los efectos sobre tickets y capacidad se aplican **solo** cuando Mercado Pago confirma la devolución (§4.5). `occurrence_status` se agregó con la migración `0003` (`ck_events_occurrence_status_valid`). **P-05 resuelto (2026-12-11)**: se puede postergar sin fecha nueva (`event_date = NULL`, "fecha a confirmar"); las entradas siguen válidas y no vencen, y el evento no vende hasta que se cargue la fecha. Un evento `suspended` no vende (D-26). Volver a `scheduled` con el evento publicado exige `event_date`.
 
 **Índices**: UNIQUE `(slug)`; INDEX `(is_published, sales_status)`; INDEX `(event_date)`.
 
@@ -187,6 +187,7 @@ Los valores del proveedor deben confirmarse en la documentación oficial vigente
 | `approved`/`partially_refunded` | proveedor `refunded` (devolución confirmada por el proveedor) | `refunded` | `refunded_amount = amount`, `refunded_at = now()`, `provider_status = 'refunded'`. **Devolución confirmada (D-06)**: cancela los tickets `active` de la compra y libera su capacidad —excepción explícita a B-04— de forma idempotente (§4.5). Abre revisión solo como registro: `review_required = true`, `review_reason = 'FULL_REFUND'`, `review_opened_at = COALESCE(review_opened_at, now())`. Los tickets `used` **no** se tocan (P-06). | Se cancelan los tickets `active`; su QR deja de ser válido. |
 | `approved`/`partially_refunded` | proveedor `in_mediation` | `in_mediation` | Sin cambio automático. `IN_MEDIATION`. Abre revisión: `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'IN_MEDIATION'`, `review_resolved_at = NULL`, `review_resolution = NULL`. | Sin cambio automático. |
 | `approved`/`partially_refunded`/`in_mediation` | proveedor `charged_back` | `charged_back` | `charged_back_at = now()`. `CHARGEBACK`. Abre revisión: `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'CHARGEBACK'`, `review_resolved_at = NULL`, `review_resolution = NULL`. | Sin cambio automático. |
+| `in_mediation`/`charged_back` | proveedor `refunded` (la disputa terminó en devolución) | `refunded` | `refunded_amount = amount`, `refunded_at = now()`, `provider_status = 'refunded'`. Aplica los efectos de la devolución confirmada (§4.5) una sola vez, igual que desde `approved` (FR-116). | Se cancelan los no utilizados (§4.5). |
 | `late_approved` | proveedor devolución parcial | `partially_refunded` | `refunded_amount = :provider_refunded_amount`, `refunded_at = now()`. `PARTIAL_REFUND`; **abre revisión** con `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'PARTIAL_REFUND'`, `review_resolved_at = NULL`, `review_resolution = NULL`. | **No**. |
 | `late_approved` | proveedor `in_mediation` o `charged_back` | `in_mediation` / `charged_back` | Sin cambio. `charged_back_at = now()` cuando corresponda; `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'IN_MEDIATION'` o `'CHARGEBACK'`, `review_resolved_at = NULL`, `review_resolution = NULL`; la emisión no está habilitada (`issue_tickets`). | **No**. |
 | Par (desde, hacia) no listado en esta tabla | cualquier evento verificado | sin cambio | `payment_events` registra el par, alerta y abre revisión `review_required = true`, `review_opened_at = COALESCE(review_opened_at, now())`, `review_reason = 'UNMAPPED_TRANSITION'`; `review_flags` acumula `{"code": "UNMAPPED_TRANSITION", "from": ":desde", "to": ":hacia"}`. | Sin cambio. |
@@ -232,7 +233,7 @@ Los valores del proveedor deben confirmarse en la documentación oficial vigente
 
 **Estados**: `active → used` (escaneo válido); `active → cancelled` por devolución **confirmada** por el proveedor (D-06, §4.5) y `active → cancelled` / `used → cancelled` solo por corrección administrativa auditada (§4.5, T064). No se permite volver a `active`.
 
-**Acceso (D-16)**: `access_token` **no vence por tiempo** mientras el evento esté vigente; sobrevive a una postergación hasta la nueva fecha. Deja de permitir el acceso después de la fecha definitiva del evento y cuando el ticket está `cancelled` (incluida la devolución confirmada). El instante exacto de corte posterior a la fecha definitiva es el pendiente P-04 (`decisions.md` §7) y no se inventa aquí.
+**Acceso (D-16)**: `access_token` **no vence por tiempo** mientras el evento esté vigente; sobrevive a una postergación hasta la nueva fecha. Deja de permitir el acceso después de la fecha definitiva del evento y cuando el ticket está `cancelled` (incluida la devolución confirmada). **P-04 resuelto (2026-12-11)**: el acceso termina al **fin del día siguiente** a `event_date`, en la zona horaria del evento (`timezone`); en ese mismo instante se corta la compra. Con `event_date = NULL` (postergado sin fecha) el acceso sigue vigente.
 
 **Base nueva**: `tickets` se crea vacía; no hay backfill ni tickets históricos.
 
@@ -277,7 +278,7 @@ Registro de notificaciones del proveedor con firma válida. Sirve para auditorí
 | `payment_id` | UUID | No | — | FK → `payments.id` (RESTRICT). |
 | `event_id` | UUID | No | — | FK → `events.id` (RESTRICT). |
 | `recipient` | VARCHAR(254) | No | — | — |
-| `template` | VARCHAR(50) | No | `ticket_purchase` | — |
+| `template` | VARCHAR(50) | No | `ticket_purchase` | `ticket_purchase` (entradas del comprador) o `review_alert` (aviso al propietario, D-28: una fila por compra; `recipient = ALERT_EMAIL`; el `payload` no lleva datos del comprador). |
 | `payload` | JSONB | No | — | Datos renderizables del evento (nombre, fecha u hora o "a confirmar", lugar) y de los tickets (enlaces de acceso); sin secretos. |
 | `status` | VARCHAR(20) | No | `pending` | `pending`, `sending`, `sent`, `failed`, `failed_permanent`. |
 | `attempts` | INTEGER | No | 0 | — |
@@ -399,7 +400,8 @@ COMMIT;
 
 - Si la creación de la preferencia falla, el pago queda `pending`/`held`; un reintento con la misma `Idempotency-Key` intenta crear la preferencia de nuevo; si nadie reintenta, la reserva se libera al vencer.
 - **Reserva de 15 minutos (B-08)**: `:reservation_ttl` = 15 minutos. Si el pago no se completa en ese plazo, la compra vence (§4.4) y el comprador debe iniciar una compra nueva.
-- **Medios de pago (D-18)**: solo se habilitan medios de **acreditación inmediata**. La lista concreta depende de la verificación V-02/V-03 y no se fija en el modelo.
+- **Guardas previas (D-26, P-04, P-05)**: antes del `UPDATE` se rechaza con `EVENT_NOT_ON_SALE` un evento `suspended` (`SUSPENDED`), sin `event_date` (`POSTPONED`) o pasado el corte de acceso (`SALE_ENDED`).
+- **Medios de pago (D-18, D-25)**: solo se habilitan medios de **acreditación inmediata**, configurados en `MP_ALLOWED_PAYMENT_TYPES` (recomendado `credit_card,debit_card,prepaid_card`); el dinero en cuenta de Mercado Pago siempre se acepta. La preferencia usa `binary_mode = true`.
 - **Límite (D-17)**: el único límite es `max_tickets_per_purchase = 5` por compra; no hay límite acumulado por comprador ni por correo, ni verificación de identidad.
 
 ### 4.3 Procesamiento de un estado verificado del proveedor
@@ -559,11 +561,11 @@ INSERT INTO payment_events (payment_id, from_status = status, to_status = status
 COMMIT;
 ```
 
-Los tickets `used` **no** se cancelan aquí (pendiente P-06). Una devolución **parcial** no está definida (P-01) y sigue en revisión manual.
+Los tickets `used` **no** se cancelan aquí (P-06: comportamiento por defecto vigente). Una devolución **parcial** abre revisión y el administrador elige qué entrada cancelar con la corrección manual (P-01, resuelto 2026-12-11).
 
 **Corrección manual (T064)**: un administrador puede cancelar tickets de una compra con `reason` obligatorio y una decisión explícita por ticket: `release_capacity = true|false`. En la misma transacción: `UPDATE tickets SET status = 'cancelled', cancellation_reason = :reason, cancelled_at = now() WHERE id = :ticket_id AND payment_id = :payment_id AND status <> 'cancelled'`; solo si rowcount = 1 se registra `capacity_released = :release_capacity` y, cuando `release_capacity = true`, se deriva `:e = (SELECT event_id FROM tickets WHERE id = :ticket_id)` y se ejecuta `UPDATE events SET sold_quantity = sold_quantity - 1 WHERE id = :e AND sold_quantity >= 1` (rowcount = 0 → rollback e incidente). Un ticket `used` puede cancelarse (corrección) pero el administrador decide si libera capacidad. Todo se audita.
 
-**Pendientes derivados (no decididos)**: devolución parcial (P-01), evento `sales_status = 'cancelled'` (P-02), canal de solicitud del comprador (P-03) y devolución confirmada con entradas ya utilizadas (P-06). Ver `decisions.md` §7.
+**Pendientes derivados (no decididos)**: evento `sales_status = 'cancelled'` (P-02) y canal de solicitud del comprador (P-03). P-01, P-04, P-05 y P-07 se resolvieron el 2026-12-11; P-06 conserva el comportamiento por defecto. Ver `decisions.md` §7.
 
 ### 4.6 Validación de QR
 
@@ -733,7 +735,7 @@ La API devuelve `buyer_email_masked` por defecto (FR-128). Con `reveal_email=tru
 
 1. ¿El conjunto de estados de §3.3.2 cubre todas las transiciones necesarias? (El cobro duplicado quedó documentado en la fila correspondiente de §3.3.2 y en §4.3; `late_approved` en §4.3/§4.8. Se pide confirmación del revisor, no una decisión nueva.)
 2. ¿La semántica "un intento rechazado no cierra la compra mientras la reserva esté retenida" es adecuada (V-04)?
-3. ¿Hace falta una restricción entre tablas para `ticket.event_id = payment.event_id` o alcanza la verificación en el servicio?
+3. ¿Hace falta una restricción entre tablas para `ticket.event_id = payment.event_id` o alcanza la verificación en el servicio? **Resuelto**: la base la impone con el trigger `trg_tickets_event_matches_payment` (migración `0001`).
 4. ¿Es correcto que `webhook_events` no sea la garantía de idempotencia y que los estados `error`/`processing` se reprocesen?
 5. ¿El lease del outbox y la semántica "al menos una vez" son aceptables?
-6. Decisiones del propietario: D-06, D-16, D-17, D-18 y B-08 están **resueltas** (2026-11-26) y reflejadas aquí (§3.1, §3.4, §4.2, §4.5, §4.8). Quedan los pendientes derivados de `decisions.md` §7 (P-01..P-07), que no se resuelven en este modelo. D-10, D-11 y D-13 están resueltas: base nueva sin importación, proyecto original intacto y credencial administrativa única (§3.9).
+6. Decisiones del propietario: D-06, D-16, D-17, D-18 y B-08 están **resueltas** (2026-11-26) y reflejadas aquí (§3.1, §3.4, §4.2, §4.5, §4.8). Los pendientes derivados de `decisions.md` §7 se resolvieron el 2026-12-11 salvo P-02 y P-03 (antes: P-01..P-07), que no se resuelven en este modelo. D-10, D-11 y D-13 están resueltas: base nueva sin importación, proyecto original intacto y credencial administrativa única (§3.9).

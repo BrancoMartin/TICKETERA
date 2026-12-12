@@ -37,14 +37,16 @@ Antes de contratar infraestructura, evaluar si el servidor actual soporta la pla
 | `MERCADO_PAGO_ACCESS_TOKEN` | Sí | Secreto; nunca en logs. |
 | `MERCADO_PAGO_PUBLIC_KEY` | Sí | Se configura por entorno. |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Sí | Valida la firma. |
-| `MP_ALLOWED_PAYMENT_TYPES` | Sí | Según D-18; en `staging`, valores de prueba. |
-| `RESERVATION_TTL_MINUTES` | No (default técnico: 15) | **No implementada como variable de entorno.** El código actual fija 15 minutos en `backend/src/api/payments.py:115`; T018 debe convertirla en variable validada y T034 alinea la vigencia de la preferencia (FR-118). D-18 (resuelta 2026-11-26) solo admite medios de acreditación inmediata y B-08 fija la reserva en 15 minutos. |
-| `SCANNER_SECRET` | Solo si el scanner está habilitado (post-MVP, D-20) | Distinto de la credencial de administración. No se exige en el arranque del MVP. |
+| `MP_ALLOWED_PAYMENT_TYPES` | Sí | Según D-18 y D-25. Recomendado: `credit_card,debit_card,prepaid_card`. El resto de los tipos se excluye en la preferencia, salvo el dinero en cuenta de Mercado Pago, que el proveedor siempre acepta. |
+| `RESERVATION_TTL_MINUTES` | No (default: 15) | Duración de la reserva (B-08); la preferencia vence con ella. |
+| `SCANNER_SECRET` | Solo para validar en puerta (D-20 modificada) | Secreto largo y aleatorio, distinto de la credencial de administración. El scanner lo envía como `Authorization: Bearer <secreto>`. Sin él, toda validación responde `401`. |
+| `RATE_LIMIT_PURCHASE_IP`, `RATE_LIMIT_PURCHASE_EMAIL`, `RATE_LIMIT_PUBLIC_IP`, `RATE_LIMIT_ADMIN`, `RATE_LIMIT_SCANNER` | No (defaults: 60, 5, 300, 60, 120 por minuto) | Límites por proceso (D-27, `contracts.md` §1.6). Con varias puertas escaneando a la vez, subir `RATE_LIMIT_SCANNER`: el límite es uno solo para todos los dispositivos. |
+| `ALERT_EMAIL` | No | Casilla del propietario para avisos de compras que requieren atención (D-28). Sin ella, los avisos quedan en el panel y en los logs. |
 | `ADMIN_USER` | Sí | Identificador de la credencial administrativa; distinto del scanner. |
 | `ADMIN_CREDENTIAL_HASH` | Sí | Hash Argon2id (o bcrypt ≥ 12) de la contraseña. Nunca se almacena la contraseña en claro, ni en la base, ni en Git (D-11). |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Sí | Remitente verificado (D-15). |
-| `EMAIL_LEASE_SECONDS` | No (default técnico) | Lease del outbox (FR-120). |
-| `RECONCILIATION_WINDOW_HOURS` | No (default técnico: 24; rango 1..720) | Ventana del barrido (FR-119). Comando: `python -m src.jobs.reconciliation_sweep` (T049); su frecuencia es decisión operativa (§6). |
+| `EMAIL_LEASE_SECONDS` | — | **No implementada como variable**: el lease del outbox es de 120 segundos (FR-120). |
+| `RECONCILIATION_WINDOW_HOURS` | No (default técnico: 24; rango 1..720) | Ventana del barrido (FR-119), usada por el proceso de fondo (§6). |
 
 ### 2.3 Validaciones de arranque
 
@@ -126,9 +128,9 @@ Restauración: base aislada; conteos de eventos, pagos, tickets, `payment_events
 ## 6. Operación durante la venta
 
 - **Monitoreo**: errores de compra, notificaciones en `error`, pagos `pending`/`in_process` antiguos, revisiones abiertas (`late_approved`, inconsistencias, post-aprobación), emails `failed_permanent` y `sending` con lease vencido, capacidad restante y `consistent = false`.
-- **Limpieza de reservas** (T022) y **barrido de reconciliación** (T049): comandos idempotentes programados. Frecuencia propuesta: cada pocos minutos; el valor exacto es operativo y debe registrarse antes de G-VENTA.
-- **Revisiones**: resolverlas con `contracts.md` §3.5. La emisión tardía y las devoluciones sobre pagos con entradas dependen de B-08 y D-06; hasta entonces se registran y se derivan al propietario.
-- **Validación en puerta (post-MVP, D-20)**: habilita `validation_enabled` del evento antes de abrir puertas, con independencia del estado de venta. No es un paso operativo del MVP; el MVP llega hasta la vista del ticket.
+- **Proceso de fondo** (`python -m src.jobs.worker`, servicio `worker` de `docker-compose.prod.yml`): cada 20 segundos consulta una última vez a Mercado Pago por cada reserva que vence en el próximo minuto, libera las reservas vencidas y envía los emails pendientes; cada 10 minutos corre el barrido de reconciliación (T049) y el control de capacidad. `python -m src.jobs.worker --once` ejecuta una sola vuelta. Cada paso registra su resultado en los logs; un paso que falla no detiene a los demás. **Límite conocido**: las vueltas son secuenciales; un barrido largo (muchos pagos en la ventana) demora la última consulta de esa vuelta.
+- **Revisiones**: resolverlas con `contracts.md` §3.5. Un pago tardío nunca emite entradas (B-08). Una devolución confirmada por Mercado Pago cancela las entradas no utilizadas y libera su capacidad una sola vez (D-06); una devolución parcial abre revisión y el administrador elige qué entrada cancelar (P-01). Cada revisión abierta envía un aviso a `ALERT_EMAIL` (D-28).
+- **Validación en puerta (D-20 modificada)**: configurar `SCANNER_SECRET` y habilitar `validation_enabled` del evento antes de abrir puertas, con independencia del estado de venta. El backend está listo; la pantalla de escaneo llega con la etapa de frontend.
 - Si se detecta sobreventa o capacidad inconsistente: detener la venta y escalar; no corregir contadores a mano sin auditoría (usar `contracts.md` §3.7).
 - Si el proveedor falla: no emitir sin verificación; reconciliar cuando vuelva.
 - Si el email falla: la compra no se revierte; reintento o reenvío.
@@ -147,7 +149,9 @@ Contención: detener la venta antes que cobrar con estado incierto; preservar `p
 ## 8. Logging y privacidad
 
 - Sin secretos, `qr_token`, `access_token` (enmascarar rutas en logs de acceso), emails completos ni datos de tarjeta.
-- Identificadores opacos (`payment_id`, `event_id`, `request_id`).
+- Identificadores opacos (`payment_id`, `event_id`, `request_id`). Los logs se escriben en JSON, una línea por evento; cada respuesta lleva `X-Request-ID` con el mismo `request_id` de sus líneas de log.
+- Las rutas con tokens se registran con su plantilla (por ejemplo `/v1/tickets/{access_token}`), nunca con el valor. Los errores de base de datos no incluyen los parámetros de la consulta.
+- Los ingresos fallidos al panel y las notificaciones con firma inválida se registran como eventos de seguridad, con la IP truncada y sin datos personales.
 - Errores del proveedor con código, sin payload sensible.
 - Retención de logs según D-19.
 

@@ -43,6 +43,21 @@ Migraciones (siempre con DATABASE_URL, si no Alembic usa otra base):
     $env:DATABASE_URL = "postgresql+psycopg2://postgres:postgres@localhost:5432/ticketera_dev"
     alembic upgrade head
 
+IMPORTANTE (2026-12-11): la migracion 0003 agrega el estado de realizacion del
+evento (normal / suspendido / postergado). Hay que correr "alembic upgrade head"
+una vez sobre ticketera_dev antes de levantar el backend nuevo.
+
+Proceso de fondo (emails de entradas, vencimiento de reservas, reconciliacion).
+Sin el, nadie recibe el email con sus entradas. Terminal 3, desde la raiz:
+
+    $env:DATABASE_URL = "postgresql+psycopg2://postgres:postgres@localhost:5432/ticketera_dev"
+    $env:PYTHONPATH = "backend"
+    .venv\Scripts\python.exe -m src.jobs.worker
+
+    Con --once hace una sola vuelta y termina. OJO: consulta a Mercado Pago con
+    las credenciales del .env (hoy son de PRODUCCION). Solo lee pagos, no cobra,
+    pero conviene usar credenciales TEST-... para probar.
+
 Crear el evento Festival Wachín (idempotente; correr desde la raiz del repo):
 
     $env:PYTHONPATH = "backend"
