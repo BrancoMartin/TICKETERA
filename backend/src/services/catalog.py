@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from ..api.errors import ApiError
 from ..models import Event
 from ..schemas import format_money
+from .event_access import refund_requests_open
 
 # Visual theme keys that may be configured and exposed publicly (contracts.md §1.8
 # "subconjunto permitido"). Values are hex colours ``#RRGGBB``.
@@ -144,6 +145,7 @@ def public_event_view(event: Event) -> dict[str, Any]:
         "hero_image_url": event.hero_image_url,
         "theme": public_theme(event.theme_config),
         "terms_text": event.terms_text,
+        "refund_requests_open": refund_requests_open(event, datetime.now(UTC)),
     }
 
 

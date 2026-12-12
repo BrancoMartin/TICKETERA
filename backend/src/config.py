@@ -174,6 +174,13 @@ class Settings(BaseSettings):
     RATE_LIMIT_PUBLIC_IP: int = Field(default=300, ge=1)
     RATE_LIMIT_ADMIN: int = Field(default=60, ge=1)
     RATE_LIMIT_SCANNER: int = Field(default=120, ge=1)
+    # Buyer refund requests (S2, A6): per IP and minute, per email and HOUR, and the
+    # view/confirmation of a refund link per IP and minute.
+    RATE_LIMIT_REFUND_REQUEST_IP: int = Field(default=5, ge=1)
+    RATE_LIMIT_REFUND_REQUEST_EMAIL: int = Field(default=3, ge=1)
+    RATE_LIMIT_REFUND_CONFIRM_IP: int = Field(default=30, ge=1)
+    # Lifetime of the single-use refund link sent by email (A1).
+    REFUND_LINK_TTL_HOURS: int = Field(default=24, ge=1, le=168)
 
     # Administrative credential (D-11): single credential, hash only.
     ADMIN_USER: str | None = None

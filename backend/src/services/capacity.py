@@ -40,7 +40,7 @@ RELEASE_TARGET_STATUSES = {"expired": "expired_at", "rejected": "rejected_at"}
 _NOT_ON_SALE_REASON = {
     "paused": "PAUSED",
     "closed": "CLOSED",
-    "cancelled": "CLOSED",
+    "cancelled": "CANCELLED",
     "draft": "SALE_NOT_STARTED",
     "scheduled": "SALE_NOT_STARTED",
 }

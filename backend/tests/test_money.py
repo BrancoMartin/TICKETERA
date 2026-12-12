@@ -19,6 +19,7 @@ MONEY_COLUMNS = {
     ("payments", "subtotal_amount"),
     ("payments", "amount"),
     ("payments", "refunded_amount"),
+    ("refunds", "amount"),
 }
 
 

@@ -24,6 +24,8 @@ EXPECTED_TABLES = {
     "email_outbox",
     "payment_events",
     "event_audit_log",
+    "refunds",
+    "refund_links",
 }
 
 
@@ -50,10 +52,10 @@ def _public_tables(engine: Engine) -> set[str]:
 def test_migrations_have_a_single_head() -> None:
     script = ScriptDirectory.from_config(alembic_config(TEST_DATABASE_URL))
     heads = script.get_heads()
-    assert heads == ["0003"]
+    assert heads == ["0004"]
     revisions = list(script.walk_revisions())
-    assert [rev.revision for rev in revisions] == ["0003", "0002", "0001"]
-    assert [rev.down_revision for rev in revisions] == ["0002", "0001", None]
+    assert [rev.revision for rev in revisions] == ["0004", "0003", "0002", "0001"]
+    assert [rev.down_revision for rev in revisions] == ["0003", "0002", "0001", None]
 
 
 def test_upgrade_downgrade_upgrade_on_scratch_database(scratch_database_url: str) -> None:
@@ -63,7 +65,7 @@ def test_upgrade_downgrade_upgrade_on_scratch_database(scratch_database_url: str
         command.upgrade(config, "head")
         assert _public_tables(engine) == EXPECTED_TABLES | {"alembic_version"}
         with engine.connect() as conn:
-            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
             # The new database starts empty: no seed, no imported data.
             for table in EXPECTED_TABLES:
                 assert conn.scalar(text(f"SELECT count(*) FROM {table}")) == 0
@@ -147,6 +149,9 @@ def test_all_foreign_keys_are_restrict(migrated_engine: Engine) -> None:
         "fk_event_audit_log_event_id_events",
         "fk_payment_events_payment_id_payments",
         "fk_payments_event_id_events",
+        "fk_refund_links_payment_id_payments",
+        "fk_refunds_event_id_events",
+        "fk_refunds_payment_id_payments",
         "fk_tickets_event_id_events",
         "fk_tickets_payment_id_payments",
     ]
@@ -208,6 +213,11 @@ def test_search_extensions_function_and_indexes_exist(migrated_engine: Engine) -
         "ix_email_outbox_status_locked_until",
         "ix_payment_events_payment_id_created_at",
         "ix_event_audit_log_event_id_created_at",
+        "uq_refunds_payment_id",
+        "ix_refunds_status_next_attempt_at",
+        "ix_refunds_event_id_status",
+        "uq_refund_links_payment_id",
+        "uq_refund_links_token_hash",
     ):
         assert name in indexes, name
 
@@ -254,7 +264,7 @@ def test_downgrade_to_0001_refuses_with_several_published_events(scratch_databas
 
         with engine.connect() as conn:
             # One transaction for the whole downgrade: nothing was reverted.
-            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
             assert conn.scalar(text("SELECT count(*) FROM events WHERE is_published")) == 2
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM events"))
@@ -294,5 +304,61 @@ def test_occurrence_migration_keeps_events_and_protects_its_downgrade(scratch_da
         command.downgrade(config, "0002")
         with engine.connect() as conn:
             assert conn.scalar(text("SELECT event_date::text FROM events")) == "2030-02-01"
+    finally:
+        engine.dispose()
+
+
+def test_refunds_migration_protects_its_downgrade(scratch_database_url: str) -> None:
+    """Refunds still in course and the new review reasons cannot be represented by 0003."""
+    config = alembic_config(scratch_database_url)
+    engine = create_engine(scratch_database_url)
+    event_id, payment_id = uuid.uuid4(), uuid.uuid4()
+    try:
+        command.upgrade(config, "head")
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO events (id, slug, name, venue_name, event_date, start_time, capacity, "
+                    "price, is_published, sales_status) VALUES (:id, 'existing', 'Event', 'Venue', "
+                    "'2030-01-01', '20:00', 10, 1000, true, 'cancelled')"
+                ),
+                {"id": event_id},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO payments (id, event_id, buyer_name, buyer_lastname, buyer_email, quantity, "
+                    "unit_price, subtotal_amount, amount, pricing_snapshot, status, reservation_status, "
+                    "idempotency_key, idempotency_payload_hash, expires_at, review_required, review_reason) "
+                    "VALUES (:id, :event_id, 'Test', 'Buyer', 'buyer@test.invalid', 1, 1000, 1000, 1000, "
+                    "'{}', 'approved', 'converted', gen_random_uuid(), repeat('0', 64), now(), true, "
+                    "'REFUND_FAILED')"
+                ),
+                {"id": payment_id, "event_id": event_id},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO refunds (id, payment_id, event_id, origin, amount) "
+                    "VALUES (gen_random_uuid(), :payment_id, :event_id, 'event_cancelled', 1000)"
+                ),
+                {"payment_id": payment_id, "event_id": event_id},
+            )
+
+        with pytest.raises(RuntimeError, match="1 refunds are pending or submitted"):
+            command.downgrade(config, "0003")
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE refunds SET status = 'failed'"))
+        with pytest.raises(RuntimeError, match="1 payments have a review reason"):
+            command.downgrade(config, "0003")
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
+
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE payments SET review_reason = 'LATE_APPROVAL'"))
+        command.downgrade(config, "0003")
+        assert {"refunds", "refund_links"} & _public_tables(engine) == set()
+        with engine.connect() as conn:
+            assert conn.scalar(text("SELECT count(*) FROM payments")) == 1
+        command.upgrade(config, "head")
+        assert {"refunds", "refund_links"} <= _public_tables(engine)
     finally:
         engine.dispose()

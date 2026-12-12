@@ -32,6 +32,7 @@ PUBLIC_FIELDS = {
     "hero_image_url",
     "theme",
     "terms_text",
+    "refund_requests_open",
 }
 
 SUMMARY_FIELDS = {
@@ -52,6 +53,7 @@ SUMMARY_FIELDS = {
     "sale_starts_at",
     "sale_ends_at",
     "hero_image_url",
+    "refund_requests_open",
 }
 
 

@@ -1,4 +1,4 @@
-"""Mercado Pago gateway (Checkout Pro preferences and payment lookups).
+"""Mercado Pago gateway (Checkout Pro preferences, payment lookups and refunds).
 
 The rest of the code depends only on the ``PaymentProvider`` protocol and the
 ``ProviderPayment`` value object, so tests (and local runs) inject a fake provider
@@ -52,6 +52,19 @@ class ProviderNotFound(ProviderError):
     """The provider does not know the requested resource."""
 
 
+class ProviderHTTPError(ProviderError):
+    """The provider answered with an HTTP error (other than 404).
+
+    ``codes`` are the ``cause[].code`` values of the error body, as strings; the body
+    itself is never kept nor logged.
+    """
+
+    def __init__(self, message: str, *, status_code: int, codes: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.codes = codes
+
+
 @dataclass(frozen=True)
 class ProviderPayment:
     """Verified state of one provider payment (only the fields the domain uses)."""
@@ -102,12 +115,24 @@ class CreatedPreference:
     checkout_url: str
 
 
+@dataclass(frozen=True)
+class ProviderRefund:
+    """Answer of ``POST /v1/payments/{id}/refunds``: the refund id and its status."""
+
+    id: str | None
+    status: str | None
+
+
 class PaymentProvider(Protocol):
     def create_preference(self, request: PreferenceRequest) -> CreatedPreference: ...
 
     def get_payment(self, provider_payment_id: str) -> ProviderPayment: ...
 
     def search_payments(self, external_reference: str) -> list[ProviderPayment]: ...
+
+    def create_refund(
+        self, merchant_payment_id: str, amount: Decimal | None, idempotency_key: str
+    ) -> ProviderRefund: ...
 
     def checkout_url(self, preference_id: str) -> str: ...
 
@@ -120,6 +145,19 @@ def _decimal(value: Any) -> Decimal | None:
         return Decimal(str(value))
     except (InvalidOperation, ValueError):
         return None
+
+
+def _cause_codes(response: httpx.Response) -> tuple[str, ...]:
+    """``cause[].code`` of a Mercado Pago error body (a list or a single object)."""
+    try:
+        data = response.json()
+    except ValueError:
+        return ()
+    cause = data.get("cause") if isinstance(data, dict) else None
+    items = cause if isinstance(cause, list) else [cause]
+    return tuple(
+        str(item["code"]) for item in items if isinstance(item, dict) and item.get("code") is not None
+    )
 
 
 def excluded_payment_types(allowed: list[str]) -> list[str]:
@@ -218,7 +256,11 @@ class MercadoPagoClient:
             raise ProviderNotFound("resource not found")
         if response.status_code >= 400:
             logger.warning("Mercado Pago error: %s %s -> HTTP %s", method, path, response.status_code)
-            raise ProviderError(f"provider answered HTTP {response.status_code}")
+            raise ProviderHTTPError(
+                f"provider answered HTTP {response.status_code}",
+                status_code=response.status_code,
+                codes=_cause_codes(response),
+            )
         try:
             return response.json()
         except ValueError:
@@ -253,6 +295,23 @@ class MercadoPagoClient:
             },
         )
         return [ProviderPayment.from_api(item) for item in data.get("results") or []]
+
+    def create_refund(
+        self, merchant_payment_id: str, amount: Decimal | None, idempotency_key: str
+    ) -> ProviderRefund:
+        """Ask for a refund: an empty body refunds the whole payment, ``amount`` a part (L3)."""
+        data = self._request(
+            "POST",
+            f"/v1/payments/{merchant_payment_id}/refunds",
+            # The API expects a JSON number; the value has exactly two decimals.
+            json={} if amount is None else {"amount": float(amount)},
+            headers={"X-Idempotency-Key": idempotency_key},
+        )
+        refund_id = data.get("id")
+        return ProviderRefund(
+            id=str(refund_id) if refund_id is not None else None,
+            status=str(data["status"]) if data.get("status") else None,
+        )
 
 
 def provider_from_settings(settings: Settings) -> PaymentProvider:

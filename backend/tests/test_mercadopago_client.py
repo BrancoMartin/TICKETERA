@@ -14,7 +14,9 @@ from src.services.mercadopago import (
     MercadoPagoClient,
     PreferenceRequest,
     ProviderError,
+    ProviderHTTPError,
     ProviderNotFound,
+    ProviderRefund,
     excluded_payment_types,
 )
 from src.services.webhooks import build_manifest, sign
@@ -110,3 +112,72 @@ def test_signature_manifest_matches_mercado_pago_format():
     assert build_manifest("ABC123", "req-1", "17") == "id:abc123;request-id:req-1;ts:17;"
     assert build_manifest(None, None, "17") == "ts:17;"
     assert len(sign("secret", "1", "r", "17")) == 64
+
+
+# --- Refunds (A8, L3) ------------------------------------------------------------------------
+
+
+def test_create_refund_sends_an_empty_body_for_a_full_refund():
+    seen = []
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        seen.append(http_request)
+        return httpx.Response(201, json={"id": 991, "payment_id": 7, "status": "approved"})
+
+    client = MercadoPagoClient("TEST-x", transport=httpx.MockTransport(handler))
+    key = str(uuid.uuid4())
+
+    refund = client.create_refund("7", None, key)
+
+    assert refund == ProviderRefund(id="991", status="approved")
+    (http_request,) = seen
+    assert (http_request.method, http_request.url.path) == ("POST", "/v1/payments/7/refunds")
+    assert http_request.headers["x-idempotency-key"] == key
+    assert json.loads(http_request.content) == {}
+
+
+def test_create_refund_sends_the_amount_of_a_partial_refund():
+    bodies = []
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(http_request.content))
+        return httpx.Response(201, json={"id": 5, "status": "in_process"})
+
+    client = MercadoPagoClient("TEST-x", transport=httpx.MockTransport(handler))
+
+    assert client.create_refund("7", Decimal("1500.50"), "k").status == "in_process"
+    assert bodies == [{"amount": 1500.5}]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "codes"),
+    [
+        (400, {"message": "x", "cause": [{"code": 2063, "description": "invalid"}]}, ("2063",)),
+        (400, {"cause": {"code": "4296"}}, ("4296",)),
+        (400, {"message": "no cause"}, ()),
+        (500, None, ()),
+    ],
+)
+def test_refund_errors_carry_the_http_status_and_the_provider_codes(status, body, codes):
+    def handler(_: httpx.Request) -> httpx.Response:
+        if body is None:
+            return httpx.Response(status, content=b"<html>down</html>")
+        return httpx.Response(status, json=body)
+
+    client = MercadoPagoClient("TEST-x", transport=httpx.MockTransport(handler))
+
+    with pytest.raises(ProviderHTTPError) as raised:
+        client.create_refund("7", None, "k")
+    assert (raised.value.status_code, raised.value.codes) == (status, codes)
+    assert isinstance(raised.value, ProviderError)
+
+
+def test_refund_network_errors_are_provider_errors():
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=http_request)
+
+    client = MercadoPagoClient("TEST-x", transport=httpx.MockTransport(handler))
+
+    with pytest.raises(ProviderError) as raised:
+        client.create_refund("7", None, "k")
+    assert not isinstance(raised.value, ProviderHTTPError)

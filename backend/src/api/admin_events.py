@@ -23,7 +23,13 @@ from ..services import event_admin
 from ..services.audit import list_event_audit
 from ..services.buyers import BuyerFilters, list_buyers
 from ..services.capacity import capacity_report
-from ..services.catalog import admin_event_view, format_timestamp, get_admin_event, list_admin_events
+from ..services.catalog import (
+    admin_event_view,
+    format_timestamp,
+    get_admin_event,
+    list_admin_events,
+)
+from ..services.refund_queue import refund_summary
 from .deps import AdminPrincipal, app_settings, require_admin
 from .errors import ApiError
 
@@ -164,7 +170,8 @@ def get_event(
     principal: AdminPrincipal = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    return admin_event_view(get_admin_event(db, slug))
+    event = get_admin_event(db, slug)
+    return {**admin_event_view(event), "refund_summary": refund_summary(db, event.id)}
 
 
 @router.patch("/{slug}")
@@ -238,6 +245,7 @@ def change_sales(
     if_match: str | None = Header(None, alias="If-Match"),
     principal: AdminPrincipal = Depends(require_admin),
     db: Session = Depends(get_db),
+    settings: Settings = Depends(app_settings),
 ) -> dict:
     event, changed = event_admin.change_sales_status(
         db,
@@ -247,6 +255,7 @@ def change_sales(
         confirm=body.confirm,
         if_match=parse_if_match(if_match, required=False),
         actor_label=principal.actor_label,
+        settings=settings,
     )
     db.commit()
     return _state_response(event, changed)

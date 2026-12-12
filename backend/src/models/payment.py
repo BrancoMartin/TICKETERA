@@ -66,6 +66,11 @@ class ReviewReason(StrEnum):
     PROVIDER_REGRESSION = "PROVIDER_REGRESSION"
     UNMAPPED_TRANSITION = "UNMAPPED_TRANSITION"
     CAPACITY_UNAVAILABLE = "CAPACITY_UNAVAILABLE"
+    # Refunds (S1, A5): the automatic refund failed, a charge arrived after the event was
+    # cancelled, or a cancelled purchase is disputed and the system does not refund it.
+    REFUND_FAILED = "REFUND_FAILED"
+    EVENT_CANCELLED = "EVENT_CANCELLED"
+    DISPUTE_NOT_REFUNDED = "DISPUTE_NOT_REFUNDED"
 
 
 class ReviewResolution(StrEnum):

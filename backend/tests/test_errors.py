@@ -63,7 +63,10 @@ def test_contract_error_codes_table() -> None:
     assert ERROR_CODES["RATE_LIMITED"] == 429
     assert ERROR_CODES["INTERNAL_ERROR"] == 500
     assert ERROR_CODES["PAYMENT_PROVIDER_ERROR"] == 502
-    assert len(ERROR_CODES) == 35
+    assert ERROR_CODES["REFUNDS_NOT_OPEN"] == 409
+    assert ERROR_CODES["REFUND_NOT_ELIGIBLE"] == 409
+    assert ERROR_CODES["REFUND_LINK_EXPIRED"] == 410
+    assert len(ERROR_CODES) == 38
 
 
 def test_api_error_rejects_unknown_code_or_wrong_status() -> None:
@@ -188,6 +191,9 @@ def test_only_the_contract_routes_are_served(client: TestClient) -> None:
         ("GET", "/v1/admin/payments"),
         *{("POST", f"{payment}/{action}") for action in ("reconcile", "resend-email", "review")},
         ("POST", "/v1/admin/tickets/cancel"),
+        ("POST", "/v1/events/{slug}/refund-requests"),
+        ("GET", "/v1/refund-requests/{token}"),
+        ("POST", "/v1/refund-requests/{token}/confirm"),
     }
 
 

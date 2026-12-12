@@ -6,6 +6,10 @@
   ``sending`` row whose lease expired becomes eligible again (crashed sender).
 * ``enqueue_review_alert`` queues one email per purchase for the owner when a review is
   opened (NFR-006, owner decision of 2026-12-11); it carries no data of the buyer.
+* ``enqueue_refund_link`` queues the single-use refund link of a purchase (S2, A1); the
+  plain link lives only in this row until the message leaves: it is removed from the
+  payload once the message is sent or given up. A new request replaces the row.
+* ``enqueue_refund_alert`` tells the owner that a buyer confirmed a refund (A3).
 * ``send_pending`` sends a batch: ``sent`` right after the SMTP server accepts the
   message, ``failed`` with exponential backoff for transient errors and
   ``failed_permanent`` for permanent ones or after ``MAX_ATTEMPTS``.
@@ -23,6 +27,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from email.message import EmailMessage
 from html import escape
 from pathlib import Path
@@ -39,6 +44,8 @@ logger = logging.getLogger(__name__)
 
 TEMPLATE_PURCHASE = "ticket_purchase"
 TEMPLATE_REVIEW_ALERT = "review_alert"
+TEMPLATE_REFUND_LINK = "refund_link"
+TEMPLATE_REFUND_ALERT = "refund_alert"
 REVIEW_DESCRIPTIONS = {
     "LATE_APPROVAL": "El pago se aprobó después de vencida la reserva. No se emitieron entradas.",
     "AMOUNT_MISMATCH": "El importe cobrado no coincide con el de la compra. No se emitieron entradas.",
@@ -49,6 +56,22 @@ REVIEW_DESCRIPTIONS = {
     "FULL_REFUND": "Se devolvió el pago completo. Las entradas activas se cancelaron.",
     "IN_MEDIATION": "El comprador abrió un reclamo en Mercado Pago.",
     "CHARGEBACK": "El comprador desconoció el pago ante su banco.",
+    "EVENT_CANCELLED": (
+        "El pago se aprobó después de cancelar el evento. No se emitieron entradas y la devolución "
+        "quedó en cola."
+    ),
+    "REFUND_FAILED": (
+        "Mercado Pago no aceptó la devolución automática. Hay que devolver el dinero a mano desde "
+        "Mercado Pago."
+    ),
+    "DISPUTE_NOT_REFUNDED": (
+        "El evento se canceló, pero la compra tiene un reclamo abierto en Mercado Pago y no se puede "
+        "devolver automáticamente."
+    ),
+    "BUYER_REFUND_REQUESTED": (
+        "El comprador confirmó el pedido de devolución. El sistema la pide a Mercado Pago "
+        "automáticamente."
+    ),
 }
 REVIEW_DEFAULT_DESCRIPTION = "Mercado Pago informó un estado que requiere revisión manual."
 LEASE_SECONDS = 120
@@ -124,6 +147,15 @@ def enqueue_purchase_email(
 
 def enqueue_review_alert(db: Session, settings: Settings, payment: Payment, reason: str) -> None:
     """Queue the owner alert; a review opened again after being closed sends a new email."""
+    _enqueue_owner_alert(db, settings, payment, reason, TEMPLATE_REVIEW_ALERT)
+
+
+def enqueue_refund_alert(db: Session, settings: Settings, payment: Payment, reason: str) -> None:
+    """Tell the owner that a buyer confirmed a refund; it carries no data of the buyer."""
+    _enqueue_owner_alert(db, settings, payment, reason, TEMPLATE_REFUND_ALERT)
+
+
+def _enqueue_owner_alert(db: Session, settings: Settings, payment: Payment, reason: str, template: str) -> None:
     if settings.ALERT_EMAIL is None:
         return
     values = {
@@ -140,7 +172,7 @@ def enqueue_review_alert(db: Session, settings: Settings, payment: Payment, reas
             id=uuid.uuid4(),
             payment_id=payment.id,
             event_id=payment.event_id,
-            template=TEMPLATE_REVIEW_ALERT,
+            template=template,
             **values,
         )
         .on_conflict_do_update(
@@ -159,9 +191,59 @@ def enqueue_review_alert(db: Session, settings: Settings, payment: Payment, reas
     )
 
 
+def refund_link_url(settings: Settings, token: str) -> str:
+    base = (settings.FRONTEND_PUBLIC_URL or "").rstrip("/")
+    return f"{base}/devolucion/{token}"
+
+
+def enqueue_refund_link(
+    db: Session, settings: Settings, payment: Payment, event: Event, token: str, ttl_hours: int
+) -> None:
+    """Queue (or replace) the refund link email of a purchase (S2, A1)."""
+    values = {
+        "recipient": payment.buyer_email,
+        "payload": {
+            "link": refund_link_url(settings, token),
+            "event_name": event.name,
+            "quantity": payment.quantity,
+            "amount": f"{Decimal(payment.amount).quantize(Decimal('0.01')):f}",
+            "currency": payment.currency,
+            "ttl_hours": ttl_hours,
+        },
+    }
+    db.execute(
+        insert(EmailOutbox)
+        .values(
+            id=uuid.uuid4(),
+            payment_id=payment.id,
+            event_id=payment.event_id,
+            template=TEMPLATE_REFUND_LINK,
+            **values,
+        )
+        .on_conflict_do_update(
+            index_elements=["payment_id", "template"],
+            set_={
+                **values,
+                "status": "pending",
+                "attempts": 0,
+                "locked_until": None,
+                "next_attempt_at": None,
+                "sent_at": None,
+                "last_error": None,
+                "last_error_code": None,
+                "updated_at": func.now(),
+            },
+        )
+    )
+
+
 def render_message(settings: Settings, row: EmailOutbox) -> EmailMessage:
     if row.template == TEMPLATE_REVIEW_ALERT:
-        return _render_review_alert(settings, row)
+        return _render_review_alert(settings, row, "Una compra necesita revisión")
+    if row.template == TEMPLATE_REFUND_ALERT:
+        return _render_review_alert(settings, row, "Un comprador pidió la devolución")
+    if row.template == TEMPLATE_REFUND_LINK:
+        return _render_refund_link(settings, row)
     return _render_purchase(settings, row)
 
 
@@ -173,10 +255,10 @@ def _new_message(settings: Settings, row: EmailOutbox, subject: str) -> EmailMes
     return message
 
 
-def _render_review_alert(settings: Settings, row: EmailOutbox) -> EmailMessage:
+def _render_review_alert(settings: Settings, row: EmailOutbox, subject: str) -> EmailMessage:
     reason = str(row.payload.get("reason") or "")
     panel = f"{(settings.FRONTEND_PUBLIC_URL or '').rstrip('/')}/admin"
-    message = _new_message(settings, row, "Una compra necesita revisión")
+    message = _new_message(settings, row, subject)
     message.set_content(
         "\n".join(
             [
@@ -189,6 +271,30 @@ def _render_review_alert(settings: Settings, row: EmailOutbox) -> EmailMessage:
                 f"Motivo: {reason}",
                 "",
                 f"Panel de administración: {panel}",
+            ]
+        )
+    )
+    return message
+
+
+def _render_refund_link(settings: Settings, row: EmailOutbox) -> EmailMessage:
+    payload = row.payload
+    event_name = str(payload.get("event_name") or "")
+    message = _new_message(settings, row, f"Pedido de devolución - {event_name or 'Evento'}")
+    message.set_content(
+        "\n".join(
+            [
+                "Recibimos un pedido de devolución para tu compra.",
+                "",
+                f"Evento: {event_name}",
+                f"Entradas: {payload.get('quantity')}",
+                f"Importe: {payload.get('amount')} {payload.get('currency')}",
+                "",
+                "Para confirmar la devolución, abre este enlace:",
+                str(payload.get("link") or ""),
+                "",
+                f"El enlace vence en {payload.get('ttl_hours')} horas y se puede usar una sola vez.",
+                "Si no pediste la devolución, ignora este correo: tus entradas siguen siendo válidas.",
             ]
         )
     )
@@ -332,12 +438,14 @@ class SendResult:
     failed_permanent: int
 
 
-def _finish(db: Session, outbox_id: uuid.UUID, values: dict[str, Any]) -> None:
+def _finish(db: Session, outbox_id: uuid.UUID, values: dict[str, Any], *, drop_link: bool = False) -> None:
+    """Record the outcome; ``drop_link`` removes the single-use refund link from the payload."""
     db.execute(
         text(
             "UPDATE email_outbox SET status = :status, locked_until = NULL, "
             "last_error = :last_error, last_error_code = :last_error_code, "
-            "next_attempt_at = :next_attempt_at, sent_at = :sent_at, updated_at = now() "
+            "next_attempt_at = :next_attempt_at, sent_at = :sent_at, updated_at = now(), "
+            "payload = CASE WHEN :drop_link THEN payload - 'link' ELSE payload END "
             "WHERE id = :id AND status = 'sending'"
         ),
         {
@@ -346,6 +454,7 @@ def _finish(db: Session, outbox_id: uuid.UUID, values: dict[str, Any]) -> None:
             "last_error_code": None,
             "next_attempt_at": None,
             "sent_at": None,
+            "drop_link": drop_link,
             **values,
         },
     )
@@ -402,8 +511,9 @@ def send_pending(
                 template,
                 outcome["last_error_code"],
             )
+        drop_link = template == TEMPLATE_REFUND_LINK and outcome["status"] != "failed"
         with session_factory() as db:
-            _finish(db, outbox_id, outcome)
+            _finish(db, outbox_id, outcome, drop_link=drop_link)
             db.commit()
     if sent or failed or permanent:
         logger.info("Email outbox: sent=%d failed=%d failed_permanent=%d", sent, failed, permanent)

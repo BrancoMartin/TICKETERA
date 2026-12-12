@@ -198,6 +198,13 @@ class FakeProvider:
         self.preferences: list = []
         self.fail_preference = False
         self.fail_lookup = False
+        # Refunds: every call as (payment id, amount, idempotency key); the next calls
+        # raise ``refund_failures`` in order; an approved refund settles the payment at
+        # once unless ``refund_settles`` is false.
+        self.refunds: list = []
+        self.refund_failures: list = []
+        self.refund_settles = True
+        self.refund_status = "approved"
 
     def checkout_url(self, preference_id: str) -> str:
         return f"https://checkout.test.invalid/redirect?pref_id={preference_id}"
@@ -241,6 +248,23 @@ class FakeProvider:
 
             raise ProviderError("down")
         return [p for p in self.payments.values() if p.external_reference == external_reference]
+
+    def create_refund(self, merchant_payment_id: str, amount, idempotency_key: str):
+        from dataclasses import replace
+
+        from src.services.mercadopago import ProviderNotFound, ProviderRefund
+
+        self.refunds.append((merchant_payment_id, amount, idempotency_key))
+        if self.refund_failures:
+            raise self.refund_failures.pop(0)
+        if merchant_payment_id not in self.payments:
+            raise ProviderNotFound("missing")
+        if self.refund_settles and self.refund_status == "approved":
+            charged = self.payments[merchant_payment_id]
+            self.payments[merchant_payment_id] = replace(
+                charged, status="refunded", transaction_amount_refunded=charged.transaction_amount
+            )
+        return ProviderRefund(id=f"refund-{len(self.refunds)}", status=self.refund_status)
 
 
 @pytest.fixture
@@ -322,6 +346,8 @@ def committed(migrated_engine: Engine):
         EventAuditLog,
         Payment,
         PaymentEvent,
+        Refund,
+        RefundLink,
         Ticket,
         WebhookEvent,
     )
@@ -334,7 +360,7 @@ def committed(migrated_engine: Engine):
     finally:
         with factory() as db:
             payment_ids = select(Payment.id).where(Payment.event_id.in_(event_ids))
-            for model in (PaymentEvent, EmailOutbox, Ticket):
+            for model in (PaymentEvent, EmailOutbox, Ticket, Refund, RefundLink):
                 db.execute(delete(model).where(model.payment_id.in_(payment_ids)))
             db.execute(delete(WebhookEvent))
             for model in (Payment, EventAuditLog):

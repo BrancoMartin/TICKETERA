@@ -17,6 +17,7 @@ from .api import (
     health,
     payments,
     public_events,
+    refund_requests,
     scanner,
     tickets,
     webhooks,
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, debug=False)
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter()
+    app.state.hourly_rate_limiter = RateLimiter(window_seconds=3600)
 
     app.add_middleware(
         CORSMiddleware,
@@ -67,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(payments.router)
     app.include_router(webhooks.router)
     app.include_router(tickets.router)
+    app.include_router(refund_requests.router)
     app.include_router(scanner.router)
     return app
 

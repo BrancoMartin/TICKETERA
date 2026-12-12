@@ -94,7 +94,7 @@ def test_insufficient_availability_is_capacity_exceeded(db_session):
     [
         ({"sales_status": "paused"}, "PAUSED"),
         ({"sales_status": "closed"}, "CLOSED"),
-        ({"sales_status": "cancelled"}, "CLOSED"),
+        ({"sales_status": "cancelled"}, "CANCELLED"),  # A7: refunds are automatic
         ({"sales_status": "draft"}, "SALE_NOT_STARTED"),
         ({"sales_status": "scheduled", "sale_starts_at": NOW + timedelta(days=1)}, "SALE_NOT_STARTED"),
         ({"sale_starts_at": NOW + timedelta(minutes=1)}, "SALE_NOT_STARTED"),

@@ -71,6 +71,24 @@ def limit_ticket_view(request: Request, settings: Settings = Depends(app_setting
     enforce_limit(request, "ticket_view", _ip_key(request), settings.RATE_LIMIT_PUBLIC_IP)
 
 
+def limit_refund_request_ip(request: Request, settings: Settings = Depends(app_settings)) -> None:
+    enforce_limit(request, "refund_request_ip", _ip_key(request), settings.RATE_LIMIT_REFUND_REQUEST_IP)
+
+
+def limit_refund_request_email(request: Request, settings: Settings, email: str) -> None:
+    """Per email and hour (A6): its own limiter, with a one-hour window."""
+    retry_after = request.app.state.hourly_rate_limiter.hit(
+        "refund_request_email", email, settings.RATE_LIMIT_REFUND_REQUEST_EMAIL
+    )
+    if retry_after is not None:
+        raise rate_limited(retry_after)
+
+
+def limit_refund_link(request: Request, settings: Settings = Depends(app_settings)) -> None:
+    """The view and the confirmation of a refund link share one bucket per address."""
+    enforce_limit(request, "refund_link", _ip_key(request), settings.RATE_LIMIT_REFUND_CONFIRM_IP)
+
+
 def payment_provider_factory(request: Request):
     """Callable returning the payment provider; tests set ``app.state.payment_provider``."""
     from ..services.mercadopago import ProviderError, provider_from_settings

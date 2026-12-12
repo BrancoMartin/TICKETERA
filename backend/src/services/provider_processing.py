@@ -26,6 +26,11 @@ Clarifications applied (logged in odd/tasks/multi-evento-mvp.md):
   releases their capacity, exactly once (T058, data-model.md §4.5), also when it ends a
   mediation or a chargeback (FR-116). Used tickets are never touched (P-06) and a late
   approval never had tickets nor capacity.
+* An approval that arrives after the sales of the event were cancelled issues no
+  tickets: a held reservation is released, the purchase becomes ``late_approved`` with
+  the review ``EVENT_CANCELLED`` and its refund is queued (S1, D-29).
+* A full refund the system asked for (a ``refunds`` row pending, submitted or completed)
+  is expected and opens no review; any other full refund still does.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ from .expiry import expire_payment
 from .issuance import issue_tickets, payment_tickets, ticket_count
 from .mercadopago import ProviderPayment
 from .outbox import enqueue_purchase_email, enqueue_review_alert
+from .refund_queue import ORIGIN_EVENT_CANCELLED, queue_refund, refund_expected
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +319,19 @@ class _Context:
         logger.warning("Payment review opened: payment_id=%s reason=%s", self.payment.id, reason)
         return _apply(self.db, self.payment, values)
 
+    def event_cancelled(self) -> bool:
+        return self.db.scalar(select(Event.sales_status).where(Event.id == self.payment.event_id)) == "cancelled"
+
+    def queue_cancellation_refund(self) -> None:
+        self.payment = _lock(self.db, self.payment.id)
+        queue_refund(
+            self.db,
+            self.payment,
+            origin=ORIGIN_EVENT_CANCELLED,
+            source=self.source,
+            actor_label=self.actor_label,
+        )
+
     def same_charge(self) -> bool:
         mid = self.payment.merchant_payment_id
         return mid is None or mid == self.provider.id
@@ -404,6 +423,8 @@ class _Context:
     def approved(self) -> bool:
         local = self.payment.status
         if local in HELD:
+            if self.event_cancelled():
+                return self.cancelled_approval()
             if self.payment.expires_at <= self.now:
                 # Expiry first, in this same transaction (§4.3), then the late path.
                 expire_payment(self.db, self.payment.id, now=self.now)
@@ -482,16 +503,62 @@ class _Context:
         )
         return True
 
+    def cancelled_approval(self) -> bool:
+        """A held reservation approved after the cancellation: no tickets, units back, refund."""
+        failures = verify_against_snapshot(self.payment, self.provider)
+        released = _apply(
+            self.db,
+            self.payment,
+            {
+                "status": "late_approved",
+                "reservation_status": "released",
+                "late_approved_at": self.now,
+                "merchant_payment_id": self.provider.id,
+                "provider_status": self.provider.status[:30],
+                "provider_status_detail": self.provider.status_detail,
+                **_open_review("EVENT_CANCELLED", now=self.now, payment=self.payment),
+                "review_flags": _add_flags(self.payment.review_flags, _flags(failures)),
+            },
+            where=[Payment.status == self.payment.status, Payment.reservation_status == "held"],
+        )
+        if not released:
+            return False  # another process won the race
+        counters = self.db.execute(
+            update(Event)
+            .where(Event.id == self.payment.event_id, Event.reserved_quantity >= self.payment.quantity)
+            .values(reserved_quantity=Event.reserved_quantity - self.payment.quantity, updated_at=func.now())
+            .returning(Event.id)
+            .execution_options(synchronize_session=False)
+        ).first()
+        if counters is None:
+            logger.critical("Capacity counter incident on cancelled approval: payment_id=%s", self.payment.id)
+            raise CapacityCounterIncident(f"reserved_quantity does not cover payment {self.payment.id}")
+        record_payment_event(
+            self.db,
+            payment_id=self.payment.id,
+            from_status=self.payment.status,
+            to_status="late_approved",
+            source=self.source,
+            reason="EVENT_CANCELLED",
+            actor_label=self.actor_label,
+            provider_status=self.provider.status[:30],
+            merchant_payment_id=self.provider.id,
+        )
+        logger.warning("Approval after the event was cancelled: payment_id=%s", self.payment.id)
+        self.queue_cancellation_refund()
+        return True
+
     def late_approval(self) -> bool:
         failures = verify_against_snapshot(self.payment, self.provider)
+        cancelled = self.event_cancelled()
         logger.warning("Late approval: payment_id=%s", self.payment.id)
-        return self.transition(
+        changed = self.transition(
             "late_approved",
             {
                 "late_approved_at": self.now,
                 "merchant_payment_id": self.provider.id,
                 "review_required": True,
-                "review_reason": "LATE_APPROVAL",
+                "review_reason": "EVENT_CANCELLED" if cancelled else "LATE_APPROVAL",
                 "review_flags": _add_flags(self.payment.review_flags, _flags(failures)),
                 "review_opened_at": self.payment.review_opened_at or self.now,
                 "review_resolved_at": None,
@@ -500,6 +567,9 @@ class _Context:
             "LATE_APPROVAL",
             where=[Payment.status.in_(RELEASED_NO_TICKETS)],
         )
+        if changed and cancelled:
+            self.queue_cancellation_refund()
+        return changed
 
     def _refund_total(self) -> Decimal:
         refunded = self.provider.transaction_amount_refunded or Decimal(0)
@@ -533,7 +603,9 @@ class _Context:
                 "LATE_REFUNDED",
             )
         if local in ("approved", "partially_refunded", "in_mediation", "charged_back"):
-            values = {**base, **_open_review("FULL_REFUND", now=self.now, payment=self.payment)}
+            values = dict(base)
+            if not refund_expected(self.db, self.payment.id):
+                values.update(_open_review("FULL_REFUND", now=self.now, payment=self.payment))
             changed = self.transition("refunded", values, "FULL_REFUND")
             # Only the transition applies the effects, so they run once; a purchase that was
             # never converted (late approval) has neither tickets nor capacity.

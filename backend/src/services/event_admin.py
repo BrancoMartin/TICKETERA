@@ -30,10 +30,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.dml import Update
 
 from ..api.errors import ApiError
+from ..config import Settings
 from ..models import Event
 from ..models.event import SLUG_PATTERN, OccurrenceStatus
 from .audit import record_event_change, validate_reason
 from .catalog import THEME_COLOR_RE, THEME_KEYS, get_admin_event
+from .refund_queue import lock_cancellable_payments, refund_cancelled_event
 
 EDITABLE_FIELDS: tuple[str, ...] = (
     "slug",
@@ -439,9 +441,15 @@ def change_sales_status(
     confirm: bool,
     if_match: int | None,
     actor_label: str,
+    settings: Settings,
     now: datetime | None = None,
 ) -> tuple[Event, bool]:
-    """Sales transitions (contracts.md §7.4). ``cancel`` keeps tickets and capacity."""
+    """Sales transitions (contracts.md §7.4).
+
+    ``cancel`` keeps tickets and capacity and, in the same transaction, queues the refund
+    of every charged purchase (S1, D-29). The purchases are locked before the event row
+    (lock order: payment, tickets, event).
+    """
     reason = validate_reason(reason)
     if action not in SALES_TRANSITIONS:
         raise ApiError("BAD_REQUEST", 400, "Unknown sales action")
@@ -450,6 +458,7 @@ def change_sales_status(
             "BAD_REQUEST", 400, "Cancelling sales requires confirmation", details={"field": "confirm"}
         )
     now = now if now is not None else datetime.now(UTC)
+    payments = lock_cancellable_payments(db, get_admin_event(db, slug).id) if action == "cancel" else []
     event = get_admin_event(db, slug, for_update=True)
     _check_version(event, if_match)
     sources, target = SALES_TRANSITIONS[action]
@@ -492,6 +501,10 @@ def change_sales_status(
         before={"sales_status": current},
         after={"sales_status": target},
     )
+    if action == "cancel":
+        refund_cancelled_event(
+            db, settings, payments, actor_label=actor_label, source="admin", now=now
+        )
     return event, True
 
 

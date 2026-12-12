@@ -50,6 +50,11 @@ services:
       RATE_LIMIT_PUBLIC_IP: ${RATE_LIMIT_PUBLIC_IP:-300}
       RATE_LIMIT_ADMIN: ${RATE_LIMIT_ADMIN:-60}
       RATE_LIMIT_SCANNER: ${RATE_LIMIT_SCANNER:-120}
+      # Buyer refund requests (S2): per IP and minute, per email and HOUR, link per IP and minute.
+      RATE_LIMIT_REFUND_REQUEST_IP: ${RATE_LIMIT_REFUND_REQUEST_IP:-5}
+      RATE_LIMIT_REFUND_REQUEST_EMAIL: ${RATE_LIMIT_REFUND_REQUEST_EMAIL:-3}
+      RATE_LIMIT_REFUND_CONFIRM_IP: ${RATE_LIMIT_REFUND_CONFIRM_IP:-30}
+      REFUND_LINK_TTL_HOURS: ${REFUND_LINK_TTL_HOURS:-24}
       SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
       SMTP_PORT: ${SMTP_PORT:?SMTP_PORT is required}
       SMTP_USER: ${SMTP_USER:?SMTP_USER is required}
@@ -80,7 +85,7 @@ services:
       db:
         condition: service_healthy
 
-  # Emails, expired reservations and reconciliation (operations.md §6).
+  # Emails, expired reservations, refunds and reconciliation (operations.md §6).
   worker:
     security_opt:
       - no-new-privileges:true

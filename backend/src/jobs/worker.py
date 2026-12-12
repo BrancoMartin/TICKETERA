@@ -6,9 +6,9 @@ Usage (from ``backend/``, with the same environment as the API)::
     python -m src.jobs.worker --once   # one round, for a system scheduler
 
 Every round, in this order: ask Mercado Pago about the reservations that are about to
-end, release the ones that ended and send the pending emails. Every
-``RECONCILIATION_INTERVAL_SECONDS`` it also runs the reconciliation sweep and checks the
-capacity counters. A failure in one step is logged and never stops the others. Several
+end, release the ones that ended, ask Mercado Pago for the queued refunds and send the
+pending emails. Every ``RECONCILIATION_INTERVAL_SECONDS`` it also runs the reconciliation
+sweep, checks the capacity counters and queues the refunds a cancelled event still owes. A failure in one step is logged and never stops the others. Several
 workers can run at once: every step is idempotent and takes its own locks.
 """
 
@@ -32,6 +32,7 @@ from ..services.expiry import expire_due_reservations
 from ..services.mercadopago import PaymentProvider, provider_from_settings
 from ..services.outbox import EmailSender, send_pending
 from ..services.reconciliation import reconcile_expiring, sweep
+from ..services.refunds import process_refunds, queue_missing_cancellation_refunds
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,12 @@ class Worker:
                     lambda: sweep(self._sessions, provider=self._get_provider(), settings=self._settings),
                 )
             self._step("capacity check", lambda: count_capacity_mismatches(self._sessions))
+            self._step("cancellation refunds", lambda: queue_missing_cancellation_refunds(self._sessions))
+        if with_provider:
+            self._step(
+                "refunds",
+                lambda: process_refunds(self._sessions, self._settings, self._get_provider()),
+            )
         # Last: it delivers the tickets that the previous steps may have issued.
         self._step("emails", lambda: send_pending(self._sessions, self._settings, self._sender))
 
