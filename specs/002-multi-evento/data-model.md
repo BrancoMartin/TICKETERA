@@ -26,6 +26,9 @@ events (1) ───< tickets
 payments (1) ───< tickets
 payments (1) ───< payment_events
 payments (1) ───< email_outbox
+payments (1) ─── (0..1) refunds        (migración 0004)
+payments (1) ─── (0..1) refund_links   (migración 0004)
+events (1) ───< refunds
 events (1) ───< event_audit_log
 webhook_events ··· payments   (asociación lógica por external_reference; sin FK)
 ```
@@ -56,7 +59,7 @@ No existe tabla de promociones: el MVP no implementa promociones, códigos ni bo
 | `currency` | CHAR(3) | No | `ARS` | — |
 | `max_tickets_per_purchase` | INTEGER | No | 5 | Máximo de `quantity` total por compra (FR-018). |
 | `sales_status` | VARCHAR(20) | No | `draft` | `draft`, `scheduled`, `on_sale`, `paused`, `closed`, `cancelled`. **"Agotado" no se persiste**: se deriva (`available = 0`). |
-| `occurrence_status` | VARCHAR(20) | No | `scheduled` | Estado de realización del evento (D-06): `scheduled` (previsto), `suspended` (suspendido), `postponed` (postergado). **Independiente** de `sales_status`: un evento puede estar `closed` y `suspended`. No existe `cancelled` aquí; el estado de venta `cancelled` es distinto y su tratamiento de devoluciones no está definido (`decisions.md` §7, P-02). |
+| `occurrence_status` | VARCHAR(20) | No | `scheduled` | Estado de realización del evento (D-06): `scheduled` (previsto), `suspended` (suspendido), `postponed` (postergado). **Independiente** de `sales_status`: un evento puede estar `closed` y `suspended`. No existe `cancelled` aquí; el estado de venta `cancelled` es distinto: cancelar devuelve el dinero de cada compra automáticamente (D-29, §4.5). |
 | `is_published` | BOOLEAN | No | `false` | `false` = no visible en ninguna API pública (FR-122). |
 | `validation_enabled` | BOOLEAN | No | `false` | Habilita la validación de entradas en puerta, independiente de la venta (FR-121). |
 | `sale_starts_at` | TIMESTAMPTZ | Sí | NULL | — |
@@ -125,7 +128,7 @@ Si en el futuro el propietario aprueba promociones, se requerirá una nueva revi
 | `merchant_payment_id` | VARCHAR(255) | Sí | NULL | ID del pago del proveedor que determinó el estado actual. UNIQUE. |
 | `refunded_amount` | NUMERIC(12,2) | No | 0 | Importe devuelto informado por el proveedor. |
 | `review_required` | BOOLEAN | No | `false` | — |
-| `review_reason` | VARCHAR(40) | Sí | NULL | Motivo principal: `LATE_APPROVAL`, `DUPLICATE_CHARGE`, `AMOUNT_MISMATCH`, `CURRENCY_MISMATCH`, `REFERENCE_MISMATCH`, `FULL_REFUND`, `PARTIAL_REFUND`, `IN_MEDIATION`, `CHARGEBACK`, `UNKNOWN_PROVIDER_STATUS`, `PROVIDER_REGRESSION`, `UNMAPPED_TRANSITION`, `CAPACITY_UNAVAILABLE`. |
+| `review_reason` | VARCHAR(40) | Sí | NULL | Motivo principal: `LATE_APPROVAL`, `DUPLICATE_CHARGE`, `AMOUNT_MISMATCH`, `CURRENCY_MISMATCH`, `REFERENCE_MISMATCH`, `FULL_REFUND`, `PARTIAL_REFUND`, `IN_MEDIATION`, `CHARGEBACK`, `UNKNOWN_PROVIDER_STATUS`, `PROVIDER_REGRESSION`, `UNMAPPED_TRANSITION`, `CAPACITY_UNAVAILABLE`, `REFUND_FAILED`, `EVENT_CANCELLED`, `DISPUTE_NOT_REFUNDED` (los tres últimos desde la migración 0004, D-29). |
 | `review_flags` | JSONB | No | `'[]'` | Array de objetos `{"code": "<MOTIVO>"}`; los motivos secundarios acumulables cuando concurren varios se agregan como `{"code": "AMOUNT_MISMATCH"}`, etc. |
 | `review_opened_at` | TIMESTAMPTZ | Sí | NULL | — |
 | `review_resolved_at` | TIMESTAMPTZ | Sí | NULL | — |
@@ -149,7 +152,7 @@ Si en el futuro el propietario aprueba promociones, se requerirá una nueva revi
 - `ck_payments_reservation_status_valid`: `reservation_status IN ('held','converted','released')`.
 - `ck_payments_reservation_coherence`: `status IN ('pending','in_process')` ⇔ `reservation_status = 'held'`; `status IN ('expired','rejected','late_approved')` ⇒ `reservation_status = 'released'`; `status IN ('approved','partially_refunded','refunded','in_mediation','charged_back')` ⇒ `reservation_status IN ('converted','released')` (`released` en esta familia solo proviene de un `late_approved` posteriormente devuelto o disputado).
 - `ck_payments_review_reason`: `review_required = false OR review_reason IS NOT NULL`.
-- `ck_payments_review_reason_valid`: `review_reason IS NULL OR review_reason IN ('LATE_APPROVAL','DUPLICATE_CHARGE','AMOUNT_MISMATCH','CURRENCY_MISMATCH','REFERENCE_MISMATCH','FULL_REFUND','PARTIAL_REFUND','IN_MEDIATION','CHARGEBACK','UNKNOWN_PROVIDER_STATUS','PROVIDER_REGRESSION','UNMAPPED_TRANSITION','CAPACITY_UNAVAILABLE')`.
+- `ck_payments_review_reason_valid`: `review_reason IS NULL OR review_reason IN ('LATE_APPROVAL','DUPLICATE_CHARGE','AMOUNT_MISMATCH','CURRENCY_MISMATCH','REFERENCE_MISMATCH','FULL_REFUND','PARTIAL_REFUND','IN_MEDIATION','CHARGEBACK','UNKNOWN_PROVIDER_STATUS','PROVIDER_REGRESSION','UNMAPPED_TRANSITION','CAPACITY_UNAVAILABLE','REFUND_FAILED','EVENT_CANCELLED','DISPUTE_NOT_REFUNDED')` (la migración 0004 reemplaza el CHECK).
 - `ck_payments_review_resolution_valid`: `review_resolution IS NULL OR review_resolution IN ('ISSUED','CLOSED','LATE_REFUNDED')`.
 - UNIQUE `idempotency_key`; UNIQUE `merchant_payment_id` (múltiples NULL).
 
@@ -333,6 +336,27 @@ RETURNING id;
 | `created_at` | TIMESTAMPTZ | No | — |
 
 Solo inserción. INDEX `(payment_id, created_at)`.
+
+### 3.7b `refunds` y `refund_links` (migración 0004; S1, S2, D-29, D-30)
+
+`refunds`: la cola de devoluciones que el sistema pide a Mercado Pago, **una fila por pago** (`uq_refunds_payment_id`).
+
+| Columna | Tipo | Descripción |
+|---|---|---|
+| `id` | UUID PK | También es el `X-Idempotency-Key` del pedido a Mercado Pago. |
+| `payment_id`, `event_id` | UUID FK `RESTRICT` | Compra y evento. |
+| `origin` | VARCHAR(20) | `event_cancelled` o `buyer_request` (CHECK). |
+| `amount` | NUMERIC(12,2) > 0 | Lo que quedaba por devolver al encolarla. |
+| `status` | VARCHAR(20) | `pending` → `submitted` → `completed` o `failed` (CHECK). |
+| `attempts`, `next_attempt_at`, `locked_until` | INTEGER ≥ 0, TIMESTAMPTZ | Reintentos con backoff y lease del worker. |
+| `provider_refund_id`, `last_error_code` | VARCHAR | Id de la devolución en Mercado Pago y último error (código de Mercado Pago, `HTTP_<n>`, `PROVIDER_UNREACHABLE`, `REFUND_REJECTED`, `PAYMENT_NOT_REFUNDABLE`, `REFUND_NOT_CONFIRMED`). |
+| `submitted_at`, `completed_at`, `created_at`, `updated_at` | TIMESTAMPTZ | |
+
+Índices: `ix_refunds_status_next_attempt_at` (cola del worker) e `ix_refunds_event_id_status` (resumen del panel).
+
+`refund_links`: el enlace de un solo uso del pedido del comprador, **uno por pago** (un pedido nuevo lo reemplaza). Guarda solo `token_hash` (SHA-256 hex, UNIQUE, CHECK de formato), `expires_at` y `used_at`; el token en claro nunca se guarda.
+
+El `downgrade` de 0004 se niega mientras haya devoluciones `pending`/`submitted` o pagos con los motivos de revisión nuevos.
 
 ### 3.8 `event_audit_log`
 
@@ -565,7 +589,15 @@ Los tickets `used` **no** se cancelan aquí (P-06: comportamiento por defecto vi
 
 **Corrección manual (T064)**: un administrador puede cancelar tickets de una compra con `reason` obligatorio y una decisión explícita por ticket: `release_capacity = true|false`. En la misma transacción: `UPDATE tickets SET status = 'cancelled', cancellation_reason = :reason, cancelled_at = now() WHERE id = :ticket_id AND payment_id = :payment_id AND status <> 'cancelled'`; solo si rowcount = 1 se registra `capacity_released = :release_capacity` y, cuando `release_capacity = true`, se deriva `:e = (SELECT event_id FROM tickets WHERE id = :ticket_id)` y se ejecuta `UPDATE events SET sold_quantity = sold_quantity - 1 WHERE id = :e AND sold_quantity >= 1` (rowcount = 0 → rollback e incidente). Un ticket `used` puede cancelarse (corrección) pero el administrador decide si libera capacidad. Todo se audita.
 
-**Pendientes derivados (no decididos)**: evento `sales_status = 'cancelled'` (P-02) y canal de solicitud del comprador (P-03). P-01, P-04, P-05 y P-07 se resolvieron el 2026-12-11; P-06 conserva el comportamiento por defecto. Ver `decisions.md` §7.
+**Devoluciones automáticas (D-29, D-30; 2026-12-12)**. D-29 modifica la fila "nunca masiva ni automática" de la tabla anterior **solo** para un evento cancelado:
+
+- **Cancelación** (`sales_status = 'cancelled'`): en la misma transacción que la cancela, cada compra `approved`, `late_approved` o `partially_refunded` (por lo que quede) recibe su fila en `refunds` (`origin = 'event_cancelled'`) y `REFUND_REQUESTED`. Las compras en `in_mediation`/`charged_back` no se devuelven (Mercado Pago retiene el dinero): abren la revisión `DISPUTE_NOT_REFUNDED` con alerta. La cancelación bloquea las compras **antes** que la fila del evento (orden de locks: pago, tickets, evento).
+- **Aprobación después de cancelar**: una reserva retenida se libera sin tickets y la compra queda `late_approved` con la revisión `EVENT_CANCELLED`; un pago tardío de un evento cancelado recibe la misma revisión. En ambos casos se encola la devolución.
+- **Pedido del comprador** (evento suspendido o postergado): enlace por email, confirmación y devolución automática (`origin = 'buyer_request'`; `contracts.md` §3.8-§3.10).
+- **Worker** (`operations.md` §6): reclama una devolución con lease (`FOR UPDATE SKIP LOCKED`), llama a `POST /v1/payments/{id}/refunds` sin locks tomados (cuerpo vacío = total; `amount` = lo que queda de una parcial) y consulta el pago enseguida. La devolución se completa solo cuando Mercado Pago informa el pago `refunded`, a través del procesador compartido (§4.3), que aplica los efectos de esta sección una sola vez. Una devolución que el sistema pidió no abre la revisión `FULL_REFUND`. Errores definitivos (2063, 2024, 15016, 3024, 4293) → `failed` con revisión `REFUND_FAILED` y alerta; 4296 (ya devuelto) → espera el estado del proveedor; el resto se reintenta hasta 10 veces y después falla igual. Sin confirmación en 7 días → `failed` (`REFUND_NOT_CONFIRMED`).
+- **Red de seguridad**: cada 10 minutos el worker encola la devolución de toda compra cobrada de un evento cancelado que no tenga fila en `refunds` (por ejemplo, una mediación resuelta a favor del vendedor después de la cancelación).
+
+Límites de Mercado Pago que el sistema no puede saltear: solo devuelve pagos aprobados hace menos de 180 días y el vendedor necesita saldo disponible. P-01 a P-07 están resueltas o conservan su comportamiento por defecto; ver `decisions.md` §7.
 
 ### 4.6 Validación de QR
 
@@ -650,7 +682,7 @@ La base de datos es **nueva**: no hay migración de datos del proyecto original,
 
 1. Verificar `alembic heads` (una sola) y que la base esté vacía (T004). Si hay datos o varias cabezas, abortar.
 2. Crear `events` con §3.1 completo, incluida `capacity` nullable, `occurrence_status` (default `scheduled`) y todos sus CHECK.
-3. Crear `payments` (§3.3, sin columnas de promociones), `tickets` (§3.4), `webhook_events` (§3.5), `email_outbox` (§3.6), `payment_events` (§3.7) y `event_audit_log` (§3.8).
+3. Crear `payments` (§3.3, sin columnas de promociones), `tickets` (§3.4), `webhook_events` (§3.5), `email_outbox` (§3.6), `payment_events` (§3.7) y `event_audit_log` (§3.8). `refunds` y `refund_links` (§3.7b) llegan con la migración 0004.
 4. Todas las FKs con `ON DELETE RESTRICT`; crear los UNIQUE e índices de §3.
 5. `payments.status`: una sola representación en modelo, esquema y migración (`VARCHAR(24)` + CHECK recomendado). Verificar el tipo real en PostgreSQL (T004, T014).
 5b. Habilitar las extensiones `unaccent` y `pg_trgm`; crear la función wrapper `IMMUTABLE` (`immutable_unaccent(text)`) y los índices de expresión sobre `payments`: `lower(immutable_unaccent(buyer_name))` y `lower(immutable_unaccent(buyer_lastname))` con GIN `gin_trgm_ops` para la búsqueda parcial `q` de `contracts.md` §7.9 (T014). El índice sobre `events.name` no participa de esa búsqueda.
@@ -738,4 +770,4 @@ La API devuelve `buyer_email_masked` por defecto (FR-128). Con `reveal_email=tru
 3. ¿Hace falta una restricción entre tablas para `ticket.event_id = payment.event_id` o alcanza la verificación en el servicio? **Resuelto**: la base la impone con el trigger `trg_tickets_event_matches_payment` (migración `0001`).
 4. ¿Es correcto que `webhook_events` no sea la garantía de idempotencia y que los estados `error`/`processing` se reprocesen?
 5. ¿El lease del outbox y la semántica "al menos una vez" son aceptables?
-6. Decisiones del propietario: D-06, D-16, D-17, D-18 y B-08 están **resueltas** (2026-11-26) y reflejadas aquí (§3.1, §3.4, §4.2, §4.5, §4.8). Los pendientes derivados de `decisions.md` §7 se resolvieron el 2026-12-11 salvo P-02 y P-03 (antes: P-01..P-07), que no se resuelven en este modelo. D-10, D-11 y D-13 están resueltas: base nueva sin importación, proyecto original intacto y credencial administrativa única (§3.9).
+6. Decisiones del propietario: D-06, D-16, D-17, D-18 y B-08 están **resueltas** (2026-11-26) y reflejadas aquí (§3.1, §3.4, §4.2, §4.5, §4.8). Los pendientes derivados de `decisions.md` §7 se resolvieron el 2026-12-11 y el 2026-12-12 (P-02 y P-03 con D-29 y D-30, reflejadas en §3.7b y §4.5). D-10, D-11 y D-13 están resueltas: base nueva sin importación, proyecto original intacto y credencial administrativa única (§3.9).

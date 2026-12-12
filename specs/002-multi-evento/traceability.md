@@ -387,4 +387,4 @@ Esta actualización aborda los hallazgos de la matriz §4.5 (H-001..H-028), §4.
 | D-18 | Solo medios de acreditación inmediata; lista concreta a verificar (V-02, V-03). | FR-118; T034. |
 | B-08 | Reserva de 15 minutos; una compra vencida nunca se aprueba normalmente ni emite; cobro tardío confirmado → revisión y devolución. | FR-115, EC-25, EC-33; `data-model.md` §4.4, §4.8; `contracts.md` §3.5; T008, T041, T048, T049. |
 
-**Pendientes derivados**: P-01..P-07 en `decisions.md` §7; el 2026-12-11 se resolvieron P-01, P-04, P-05 y P-07, y P-06 conservó el comportamiento por defecto. Siguen abiertos P-02 y P-03.
+**Pendientes derivados**: P-01..P-07 en `decisions.md` §7; el 2026-12-11 se resolvieron P-01, P-04, P-05 y P-07, y P-06 conservó el comportamiento por defecto. P-02 y P-03 se resolvieron el 2026-12-12 (D-29, D-30).

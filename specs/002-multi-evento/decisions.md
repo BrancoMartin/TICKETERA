@@ -1,7 +1,7 @@
 # Registro de decisiones y bloqueantes — Plataforma de Ticketing Multi-Evento
 
 **Estado**: registro vivo para revisión independiente. **No aprobado. No autoriza implementación.**
-**Fecha de corrección documental**: 2026-10-30 (actualización multi-evento; segunda ronda 2026-10-27; primera ronda 2026-10-25). **Tercera ronda: 2026-11-06** (decisiones del propietario D-20 a D-23, registradas por instrucción directa). **Revisión T009: 2026-11-08**. **Cuarta ronda: 2026-11-26** (D-06, D-16, D-17, D-18 y B-08 resueltas por el propietario, registradas por instrucción directa). **Quinta ronda: 2026-12-11** (P-01, P-04, P-05 y P-07 resueltos; D-20 modificada; D-25 a D-28 nuevas; registradas por instrucción directa del propietario).
+**Fecha de corrección documental**: 2026-10-30 (actualización multi-evento; segunda ronda 2026-10-27; primera ronda 2026-10-25). **Tercera ronda: 2026-11-06** (decisiones del propietario D-20 a D-23, registradas por instrucción directa). **Revisión T009: 2026-11-08**. **Cuarta ronda: 2026-11-26** (D-06, D-16, D-17, D-18 y B-08 resueltas por el propietario, registradas por instrucción directa). **Quinta ronda: 2026-12-11** (P-01, P-04, P-05 y P-07 resueltos; D-20 modificada; D-25 a D-28 nuevas; registradas por instrucción directa del propietario). **Sexta ronda: 2026-12-12** (P-02 y P-03 resueltos con D-29 y D-30; D-31 fija los datos definitivos del evento).
 **Alcance**: centraliza las decisiones del propietario (D-01 a D-23), los bloqueantes de gobernanza y operación (B-01 a B-08) y los **criterios de bloqueo unificados** (§5). Es la **única fuente** de criterios de bloqueo: `plan.md`, `tasks.md`, `traceability.md`, `quickstart.md`, `operations.md` y `checklists/requirements.md` remiten a este documento.
 
 ## 1. Reglas de este registro
@@ -307,6 +307,33 @@
 | **Decisión** | Cada vez que una compra abre revisión, el sistema envía un email a `ALERT_EMAIL` (sin datos del comprador: solo referencia del pago, evento y motivo), además de mostrarla en el panel y en los logs. Un email por compra y por revisión abierta. Si `ALERT_EMAIL` no está configurado, quedan el panel y los logs. |
 | **Evidencia** | Instrucción directa del propietario, 2026-12-11. |
 
+### D-29 — Evento cancelado: devolución automática a todos
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-12-12).** Resuelve P-02. |
+| **Decisión** | "cuando un evento es cancelado, le debemos devolver la plata a cada uno de los compradores automaticamente." Al cancelar la venta (`sales_status = 'cancelled'`, acción `cancel` con confirmación y motivo), el sistema pide a Mercado Pago la devolución total de cada compra cobrada del evento (`approved`, `partially_refunded` por el saldo restante, `late_approved`), sin otro paso del administrador. Un pago aprobado después de la cancelación no emite entradas y también se devuelve. |
+| **Límites** | Las compras con una disputa abierta (`in_mediation`, `charged_back`) no se devuelven por la API: abren revisión y avisan al propietario. Mercado Pago solo acepta devoluciones dentro de los 180 días posteriores a la aprobación y con saldo suficiente en la cuenta; si rechaza, el sistema reintenta y, al agotar los intentos, abre revisión y avisa. Las entradas y la capacidad cambian solo cuando Mercado Pago confirma la devolución (D-06). |
+| **Modifica** | D-06 decía "No se realizan devoluciones masivas automáticas" para eventos suspendidos o postergados; esa regla sigue vigente para esos estados. La cancelación es el único caso de devolución masiva. |
+| **Evidencia** | Instrucción directa del propietario, 2026-12-12. |
+
+### D-30 — Botón de devolución para eventos postergados o suspendidos
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-12-12).** Resuelve P-03. |
+| **Decisión** | "el boton para que el usuario pida la devolucion del dinero debe aparecer cuando un evento es postergado o suspendido y debe estar a la vista de todos cuando se presenta el evento en la ticketera". Ante la pregunta de qué pasa al pedirla, el propietario eligió: "Se devuelve automático al confirmar el email". |
+| **Funcionamiento** | El comprador escribe el email de la compra; la respuesta es siempre la misma, haya comprado o no. Si tiene compras que pueden devolverse, recibe un enlace por compra, válido 24 horas y de un solo uso. Al confirmarlo, el sistema pide a Mercado Pago la devolución total de esa compra y avisa al propietario (sin datos del comprador). No se puede pedir si alguna entrada de la compra ya se usó ni después del corte de acceso (P-04). |
+| **Evidencia** | Instrucción directa del propietario, 2026-12-12. Identificación por email y devolución de la compra entera: criterio técnico informado al propietario en la misma consulta. |
+
+### D-31 — Datos definitivos del evento actual
+
+| Campo | Detalle |
+|---|---|
+| **Estado** | **Resuelta por el propietario (2026-12-12).** |
+| **Decisión** | "la fecha definitiva del evento actual y el unico hasta ahora, sera el 27 de febrero de 2027, la capacidad total es 100 personas, el precio sera de 8000 pesos". Ventana de venta: "apertura manual". El evento Festival Wachín queda publicado, sin ventana de venta, y el administrador abre la venta desde el panel. |
+| **Evidencia** | Instrucción directa del propietario, 2026-12-12. Cargado por `backend/scripts/seed_festival_wachin.py`. |
+
 ### D-24 — Varios eventos publicados a la vez
 
 | Campo | Detalle |
@@ -474,13 +501,13 @@ Condicionales: D-05 y D-12 están **fuera del MVP** (no bloquean ni habilitan na
 
 ## 7. Pendientes derivados de D-06, D-16, D-17, D-18 y B-08
 
-Estos puntos **no** estaban resueltos por las decisiones registradas el 2026-11-26. El 2026-12-11 el propietario resolvió P-01, P-04, P-05 y P-07; P-06 conserva el comportamiento por defecto documentado. **P-02 y P-03 siguen abiertos** y no deben inventarse.
+Estos puntos **no** estaban resueltos por las decisiones registradas el 2026-11-26. El 2026-12-11 el propietario resolvió P-01, P-04, P-05 y P-07; P-06 conserva el comportamiento por defecto documentado. P-02 y P-03 se resolvieron el 2026-12-12 (D-29 y D-30). No quedan pendientes derivados abiertos.
 
 | ID | Pendiente | Por qué | Tarea afectada |
 |---|---|---|---|
 | P-01 | Devolución parcial | D-06 solo define la devolución total. No se especifica qué ocurre con una devolución parcial, ni cómo afecta entradas y capacidad. **Resuelto (2026-12-11)**: se registra el importe devuelto y se abre revisión (`PARTIAL_REFUND`); el administrador elige qué entrada cancelar (T064). No hay cancelación automática. | T058, T064 |
-| P-02 | Evento `cancelled` | D-06 cubre evento suspendido y postergado, pero no el estado `cancelled` (`sales_status='cancelled'`), que es distinto de ambos. | T033, T058 |
-| P-03 | Canal de solicitud del comprador | No existen cuentas de comprador en el MVP; no se definió por qué medio concreto el comprador presenta la solicitud de devolución. | T058 |
+| P-02 | Evento `cancelled` | D-06 cubre evento suspendido y postergado, pero no el estado `cancelled` (`sales_status='cancelled'`), que es distinto de ambos. **Resuelto (2026-12-12)**: D-29, devolución automática de todas las compras. | T033, T058 |
+| P-03 | Canal de solicitud del comprador | No existen cuentas de comprador en el MVP; no se definió por qué medio concreto el comprador presenta la solicitud de devolución. **Resuelto (2026-12-12)**: D-30, botón público con confirmación por email y devolución automática. | T058 |
 | P-04 | Corte exacto del acceso | D-16 dice "pasada la fecha definitiva", sin especificar el instante exacto (fin del día, horario del evento, zona horaria). **Resuelto (2026-12-11)**: el enlace y el QR funcionan hasta el **fin del día siguiente** a `event_date`, en la zona horaria del evento; la compra se corta en el mismo instante. Pasado ese momento, `410 TICKET_ACCESS_ENDED` (`details.reason = EVENT_ENDED`). | T044 |
 | P-05 | Evento postergado sin fecha nueva | El estado `postponed` sin nueva fecha choca con `ck_events_published_requires_data`, que exige `event_date` no nulo para eventos publicados. Debe decidirse si se permite postergar sin fecha y cómo se representa. **Resuelto (2026-12-11)**: se permite postergar sin fecha ("fecha a confirmar"). El evento sigue visible, las entradas siguen válidas y no vencen, y no se vende hasta cargar la nueva fecha; la fecha puede darse en el mismo paso. La migración `0003` relaja `ck_events_published_requires_data` para exigir `event_date` solo con `occurrence_status = 'scheduled'`. | T110, T111 |
 | P-06 | Devolución confirmada con entradas ya utilizadas | D-06 declara no elegibles las entradas utilizadas, pero no define qué ocurre si la devolución se confirma cuando parte de las entradas de la compra ya fue usada. **Comportamiento por defecto vigente (2026-12-11)**: las entradas `used` nunca se tocan; la devolución confirmada cancela solo las activas y libera solo su capacidad. | T058 |

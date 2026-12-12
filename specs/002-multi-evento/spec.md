@@ -98,7 +98,7 @@ Estas condiciones son anteriores a la venta y no se posponen, con la única exce
 | Promociones (2x1, códigos, descuentos, bonificadas) | **Fuera del MVP; no aprobadas** | No se implementan ni se habilitan. No hay campos, endpoints ni configuración de promociones en el MVP (D-05, D-12). |
 | Política de devoluciones/reembolsos | **Resuelta (D-06, 2026-11-26)** | Evento realizado: sin devolución por inasistencia; la transferencia o reventa ocurre solo **fuera de la plataforma**. Evento suspendido o postergado: devolución solo a pedido y solo de entradas no usadas; nunca masiva ni automática. La devolución se completa solo cuando el proveedor la confirma; antes no se invalida la entrada ni se libera capacidad (FR-021, FR-116). Pendientes derivados en `decisions.md` §7. |
 | Medios de pago permitidos | **Resuelta (D-18, 2026-11-26)** | Solo medios de acreditación inmediata; no se habilitan medios diferidos. La lista concreta se verifica contra la documentación oficial de Mercado Pago (V-02, V-03). |
-| Canal de solicitud de devolución | No definido (P-03) | No se inventa; el MVP no tiene cuentas de comprador. Debe resolverse antes de implementar T058. |
+| Canal de solicitud de devolución | **Resuelto (P-03, D-30, 2026-12-12)** | Botón público en la página del evento suspendido o postergado: el comprador escribe su email, recibe un enlace de un solo uso por compra y, al confirmarlo, la devolución se pide a Mercado Pago automáticamente (`contracts.md` §3.8-§3.10). |
 | Dirección, artistas, descripción, textos comerciales | No informados | No se inventan. Son campos configurables opcionales. |
 | Cuenta receptora de Mercado Pago | No confirmada para el nuevo evento | Se asume la misma cuenta existente solo como hipótesis a validar (D-14). |
 
@@ -515,7 +515,7 @@ El detalle técnico, campos, relaciones, restricciones e índices está en `data
 ## 11. Dependencias
 
 - Enmienda constitucional B-01 **aplicada en esta copia** (constitución v1.1.0); no requiere una nueva aprobación para el alcance multi-evento.
-- Decisiones del propietario pendientes: D-01..D-04, D-07..D-09, D-14, D-15 y D-19, según las puertas de `decisions.md` §5, más los pendientes derivados P-02 y P-03 (`decisions.md` §7; P-01, P-04, P-05 y P-07 se resolvieron el 2026-12-11). B-01, B-04, B-08, D-06, D-10, D-11, D-13, D-16..D-18 y D-20..D-23 están resueltas; D-05 y D-12 quedaron fuera del MVP.
+- Decisiones del propietario pendientes: D-01..D-04, D-07..D-09, D-14, D-15 y D-19, según las puertas de `decisions.md` §5, (`decisions.md` §7: P-01, P-04, P-05 y P-07 se resolvieron el 2026-12-11 y P-02 y P-03 el 2026-12-12 con D-29 y D-30). B-01, B-04, B-08, D-06, D-10, D-11, D-13, D-16..D-18 y D-20..D-23 están resueltas; D-05 y D-12 quedaron fuera del MVP.
 - Verificación de la documentación oficial de Mercado Pago (`research.md` R19).
 - Credenciales de Mercado Pago sandbox y producción rotadas y fuera del repositorio.
 - Servicio SMTP o proveedor de email configurado.
@@ -573,7 +573,7 @@ El registro completo, con responsable, opciones, recomendación técnica, consec
 
 **Las decisiones abiertas no pueden ser resueltas por un agente; las resueltas se registran con evidencia.**
 
-**Pendientes derivados**: D-06, D-16, D-17, D-18 y B-08 están resueltas, pero dejaron puntos no definidos (P-01..P-07) que se listan en `decisions.md` §7. El 2026-12-11 se resolvieron P-01, P-04, P-05 y P-07, y P-06 conservó el comportamiento por defecto; **P-02 y P-03 siguen abiertos** y no se inventan en esta especificación.
+**Pendientes derivados**: D-06, D-16, D-17, D-18 y B-08 están resueltas, pero dejaron puntos no definidos (P-01..P-07) que se listan en `decisions.md` §7. El 2026-12-11 se resolvieron P-01, P-04, P-05 y P-07, y P-06 conservó el comportamiento por defecto. El 2026-12-12 se resolvieron P-02 (D-29: cancelar un evento devuelve el dinero a cada comprador automáticamente) y P-03 (D-30: botón de devolución con confirmación por email). No quedan pendientes derivados abiertos.
 
 ---
 

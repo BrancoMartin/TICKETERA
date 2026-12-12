@@ -54,7 +54,7 @@ Los errores de validación de FastAPI se normalizan a `400 BAD_REQUEST` con el m
 | 409 | `EVENT_REQUIRED` | Falta `event_slug` y no hay exactamente un evento `on_sale` publicado (MVP). |
 | 409 | `EVENT_CONTEXT_REQUIRED` | Scanner sin contexto de evento. |
 | 409 | `VALIDATION_NOT_ENABLED` | El evento del scanner no tiene `validation_enabled = true`. |
-| 409 | `EVENT_NOT_ON_SALE` | Evento no en venta, pausado, cerrado o fuera de ventana (`details.reason` = `PAUSED`, `SALE_NOT_STARTED`, `SALE_ENDED`, `CLOSED`, `SUSPENDED` (evento suspendido, D-26) o `POSTPONED` (postergado sin fecha nueva, P-05)). Pasado el corte de acceso (P-04) también responde `SALE_ENDED`. |
+| 409 | `EVENT_NOT_ON_SALE` | Evento no en venta, pausado, cerrado o fuera de ventana (`details.reason` = `PAUSED`, `SALE_NOT_STARTED`, `SALE_ENDED`, `CLOSED`, `CANCELLED` (evento cancelado: las devoluciones son automáticas, D-29), `SUSPENDED` (evento suspendido, D-26) o `POSTPONED` (postergado sin fecha nueva, P-05)). Pasado el corte de acceso (P-04) también responde `SALE_ENDED`. |
 | 409 | `CAPACITY_EXCEEDED` | No hay disponibilidad suficiente. |
 | 409 | `SOLD_OUT` | Disponibilidad cero. |
 | 409 | `VERSION_CONFLICT` | Edición concurrente de configuración. |
@@ -66,7 +66,10 @@ Los errores de validación de FastAPI se normalizan a `400 BAD_REQUEST` con el m
 | 409 | `EMAIL_ALREADY_SENT` | Reenvío sobre un envío ya entregado sin `force: true`. |
 | 409 | `CAPACITY_BELOW_COMMITTED` | La capacidad nueva sería menor que `reserved_quantity + sold_quantity`. |
 | 409 | `EVENT_ALREADY_PUBLISHED` | Reservado, sin uso desde D-24 (2026-11-30): se admiten varios eventos publicados. |
+| 409 | `REFUNDS_NOT_OPEN` | Pedido de devolución sobre un evento que no está suspendido ni postergado, está cancelado o ya pasó el corte de acceso (§3.8). |
+| 409 | `REFUND_NOT_ELIGIBLE` | Confirmación de un enlace de devolución cuya compra ya no se puede devolver (§3.10): `details.reason` = `TICKETS_USED`, `EVENT_NOT_ELIGIBLE`, `ACCESS_ENDED` o `PAYMENT_NOT_REFUNDABLE`. |
 | 405 | `METHOD_NOT_ALLOWED` | Método HTTP no admitido por una ruta existente. |
+| 410 | `REFUND_LINK_EXPIRED` | Enlace de devolución vencido (§3.9, §3.10). |
 | 410 | `TICKET_ACCESS_ENDED` | Vista o QR de un ticket que ya no da acceso (§5.1): `details.reason` = `EVENT_ENDED` (pasó el fin del día siguiente al evento, P-04) o `REFUNDED` (cancelado por devolución confirmada). |
 | 422 | `MISSING_EVENT_DATA` | Faltan datos para publicar o abrir venta. |
 | 422 | `INVALID_EVENT_DATA` | Dato inválido en una actualización administrativa. |
@@ -121,6 +124,8 @@ Reglas: clave nueva al iniciar un intento explícito o cambiar el carrito; no se
 | `POST /v1/tickets/{qr_token}/validate` sin `event_slug` | Sin límite propio: responde siempre `409 EVENT_CONTEXT_REQUIRED` sin leer la base. |
 | `/v1/admin/...` | 60/min por sesión (`RATE_LIMIT_ADMIN`). |
 | `GET /v1/tickets/{access_token}` y `/qr.png` | 300/min por IP (`RATE_LIMIT_PUBLIC_IP`). |
+| `POST /v1/events/{slug}/refund-requests` | 5/min por IP + 3/**hora** por email (`RATE_LIMIT_REFUND_REQUEST_IP`, `RATE_LIMIT_REFUND_REQUEST_EMAIL`; A6). |
+| `GET /v1/refund-requests/{token}` y `/confirm` | 30/min por IP, un contador compartido (`RATE_LIMIT_REFUND_CONFIRM_IP`). |
 
 Respuesta `429` con `RATE_LIMITED` y `Retry-After` (segundos). Valores aprobados por el propietario el 2026-12-11 (D-27) y configurables. La vista del ticket y el estado del pago usan 300/min porque muchos teléfonos comparten la IP pública del lugar o de la red móvil. Los contadores viven en cada proceso: con dos procesos de la API el límite efectivo puede duplicarse. La IP del cliente se toma de `X-Forwarded-For` solo cuando la conexión viene de un proxy de confianza (Caddy en la red privada). Sin Redis ni API gateway obligatorios.
 
@@ -176,13 +181,15 @@ Lista eventos con `is_published = true`. Forma parte del MVP (US6, T080). Desde 
       "sales_status": "on_sale",
       "sale_starts_at": null,
       "sale_ends_at": null,
-      "hero_image_url": null
+      "hero_image_url": null,
+      "refund_requests_open": false
     }
   ],
   "total": 1
 }
 ```
 
+- `refund_requests_open` es `true` cuando el evento está suspendido o postergado (con o sin fecha nueva), no está cancelado y no pasó el corte de acceso (P-04). Con `true`, la ticketera muestra a todos el botón para pedir la devolución (S2, D-30). Un evento cancelado devuelve el dinero automáticamente y no lo muestra (S1, D-29).
 - No incluye `capacity`, `reserved_quantity`, `sold_quantity`, `version` ni `validation_enabled`.
 - No existe campo `promotion`: el MVP no implementa promociones (D-05, D-12 fuera del MVP).
 
@@ -394,6 +401,40 @@ Corrección administrativa (FR-021, `data-model.md` §4.5).
 - Respuesta `200`: `{"payment_id", "cancelled": [{"ticket_id", "ticket_sequence", "capacity_released"}], "released_units", "cancelled_at", "cancellation_reason"}`; si no se canceló nada, `cancelled: []` y `cancelled_at: null`.
 - Se audita en `event_audit_log` con `action = 'tickets.cancel'`, actor y motivo, sin tokens. Un incidente de contadores revierte todo y responde `500 INTERNAL_ERROR`.
 
+### 3.8 `POST /v1/events/{slug}/refund-requests`
+
+Pedido de devolución del comprador (S2, D-30; A1, A6, A7). Body: `{"email": "..."}`.
+
+- Responde **siempre** `202 {"status": "accepted"}`, compre o no ese email: la respuesta no revela si existe la compra.
+- Cada compra `approved` de ese email para ese evento, sin entradas usadas y sin devolución en curso, recibe por email un enlace de un solo uso que vence a las `REFUND_LINK_TTL_HOURS` (24 h por defecto). Solo se guarda el SHA-256 del token; el token en claro vive en el email encolado y se borra del outbox cuando el mensaje sale. Un pedido nuevo reemplaza el enlace anterior, que deja de funcionar.
+- Errores: `400 INVALID_EMAIL` (email ausente o inválido), `404 NOT_FOUND` (evento inexistente o no publicado), `409 REFUNDS_NOT_OPEN` (`refund_requests_open = false`), `429 RATE_LIMITED`.
+
+### 3.9 `GET /v1/refund-requests/{token}`
+
+Lo que muestra el enlace, sin datos del comprador:
+
+```json
+{
+  "event": {"slug": "festival-wachin", "name": "Festival Wachín", "event_date": "2027-02-27", "start_time": "20:00:00", "timezone": "America/Argentina/Buenos_Aires"},
+  "quantity": 2,
+  "amount": "16000.00",
+  "currency": "ARS",
+  "status": "awaiting_confirmation"
+}
+```
+
+- `status`: `awaiting_confirmation`, `requested` (devolución en cola o pedida a Mercado Pago), `refunded` (Mercado Pago la confirmó) o `not_eligible`, que agrega `reason` con los valores de `REFUND_NOT_ELIGIBLE` (§1.3). Precedencia: `TICKETS_USED` → `EVENT_NOT_ELIGIBLE` → `ACCESS_ENDED` → `PAYMENT_NOT_REFUNDABLE`.
+- Un enlace cuya devolución ya se pidió sigue mostrando su estado aunque haya vencido.
+- Errores: `404 NOT_FOUND` (token desconocido o reemplazado), `410 REFUND_LINK_EXPIRED`, `429 RATE_LIMITED`.
+- Toda respuesta, errores incluidos, lleva `Cache-Control: no-store` y `Referrer-Policy: no-referrer`. El log de acceso registra la plantilla de la ruta, nunca el token.
+
+### 3.10 `POST /v1/refund-requests/{token}/confirm`
+
+- Primera confirmación: `202 {"status": "requested"}`. Encola la devolución total automática (el worker la pide a Mercado Pago, §7.4), marca el enlace como usado, registra `REFUND_REQUESTED` en `payment_events` y avisa al propietario (`ALERT_EMAIL`, sin datos del comprador).
+- Si la compra ya tiene una devolución (otra confirmación, o la cancelación del evento): `200` con el estado vigente (`requested` o `refunded`). Confirmaciones simultáneas crean una sola devolución.
+- Las entradas siguen válidas hasta que Mercado Pago confirma la devolución (D-06); entonces se cancelan y se libera el cupo.
+- Errores: `404 NOT_FOUND`, `409 REFUND_NOT_ELIGIBLE`, `410 REFUND_LINK_EXPIRED`, `429 RATE_LIMITED`, con los mismos headers privados de §3.9.
+
 ---
 
 ## 4. Webhook de Mercado Pago
@@ -572,6 +613,8 @@ Devuelve el evento completo con nombres de columna (`venue_name`, `theme_config`
 
 Ejemplo de borrador sin datos comerciales confirmados: nombre, fecha, hora, lugar y precio quedan nulos hasta que el propietario los confirme (FR-004, FR-005).
 
+Este endpoint (y no el listado) agrega `refund_summary`: cantidad de devoluciones del evento por estado, `{"pending": 0, "submitted": 0, "completed": 0, "failed": 0}` (A7).
+
 ### 7.2 `PATCH /v1/admin/events/{slug}`
 
 Headers: credencial de administración, `If-Match: <version>`.
@@ -604,7 +647,10 @@ Headers: credencial de administración, `If-Match: <version>`.
 - "Agotado" no es una acción ni un estado persistido (§1.8).
 - Repetir una acción ya aplicada (misma transición) responde `200` con `changed: false` y el estado vigente; una transición no permitida responde `409 SALES_STATUS_CONFLICT`.
 - No afecta compras iniciadas.
-- `cancel` **solo** detiene ventas nuevas: no cancela tickets, no inicia devoluciones ni libera capacidad. D-06 no define el tratamiento de un evento `sales_status = 'cancelled'` (pendiente P-02); no se aplica automáticamente la política de suspendido/postergado y la gestión queda en §3.7 y en el propietario.
+- `cancel` detiene las ventas nuevas y, en la misma transacción, encola la devolución total de cada compra cobrada (`approved`, `late_approved` y lo que quede de una `partially_refunded`; D-29, S1). No cancela tickets ni libera capacidad en ese momento: eso ocurre cuando Mercado Pago confirma cada devolución (D-06).
+- Una compra en reclamo (`in_mediation`, `charged_back`) no se devuelve: Mercado Pago retiene ese dinero. Abre la revisión `DISPUTE_NOT_REFUNDED` y avisa al propietario.
+- Un pago aprobado después de la cancelación no emite tickets: queda `late_approved` con la revisión `EVENT_CANCELLED`, libera su reserva y se encola su devolución.
+- El worker pide cada devolución a Mercado Pago con el id de la devolución como `X-Idempotency-Key`; reintenta los errores transitorios con backoff y marca `failed` los definitivos (pago de más de 180 días, saldo insuficiente tras los reintentos, etc.), que abren la revisión `REFUND_FAILED` y avisan al propietario para devolver a mano.
 
 ### 7.5 `POST /v1/admin/events/{slug}/validation`
 
